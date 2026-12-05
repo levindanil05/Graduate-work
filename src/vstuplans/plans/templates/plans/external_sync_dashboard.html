@@ -45,32 +45,40 @@
 </table>
 
 {% if selected_connection %}
-<form method="post" class="card form-stack">
-    {% csrf_token %}
-    <p>
-        <label for="id_connection">Подключение для прогона</label>
-        <select id="id_connection" name="connection">
-            {% for conn in connections %}
-            <option value="{{ conn.slug }}" {% if conn.slug == selected_connection.slug %}selected{% endif %}>
-                {{ conn.name }}
-            </option>
-            {% endfor %}
-        </select>
-    </p>
-    <div class="toolbar">
-        <button type="submit" class="btn btn-primary" name="mode" value="pull">Запустить получение изменений</button>
-        {% if selected_connection.write_mode == 'read_write' %}
-        <button type="submit" class="btn btn-secondary" name="mode" value="push">Отправить накопленные изменения</button>
-        <button type="submit" class="btn btn-secondary" name="mode" value="full">Полное согласование</button>
-        {% endif %}
-    </div>
+<div class="card form-stack">
+    <form method="get">
+        <p>
+            <label for="id_connection">Подключение для прогона</label>
+            <select id="id_connection" name="connection" onchange="this.form.submit()">
+                {% for conn in connections %}
+                <option value="{{ conn.slug }}" {% if conn.slug == selected_connection.slug %}selected{% endif %}>
+                    {{ conn.name }}
+                </option>
+                {% endfor %}
+            </select>
+        </p>
+        <noscript>
+            <button type="submit" class="btn btn-muted">Выбрать</button>
+        </noscript>
+    </form>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="connection" value="{{ selected_connection.slug }}">
+        <div class="toolbar">
+            <button type="submit" class="btn btn-primary" name="mode" value="pull">Запустить получение изменений</button>
+            {% if selected_connection.write_mode == 'read_write' %}
+            <button type="submit" class="btn btn-secondary" name="mode" value="push">Отправить накопленные изменения</button>
+            <button type="submit" class="btn btn-secondary" name="mode" value="full">Полное согласование</button>
+            {% endif %}
+        </div>
+    </form>
     <p class="hint-text">
         Одновременно получать изменения может только одно подключение.
         Настройки — в <a href="/admin/external_sync/externalconnection/">админке</a>.
         Перед полным прогоном удобно запустить
-        <a href="{% url 'plans:connection_diagnostics' %}{% if selected_connection %}?connection={{ selected_connection.slug }}{% endif %}">диагностику подключения</a>.
+        <a href="{% url 'plans:connection_diagnostics' %}?connection={{ selected_connection.slug }}">диагностику подключения</a>.
     </p>
-</form>
+</div>
 {% endif %}
 
 {% if last_run %}

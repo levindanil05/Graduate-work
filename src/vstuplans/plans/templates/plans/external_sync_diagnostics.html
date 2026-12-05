@@ -10,12 +10,11 @@
     · <a href="{% url 'plans:plan_list' %}">К списку планов</a>
 </p>
 
-<form method="post" class="card form-stack">
-    {% csrf_token %}
-    <div class="toolbar">
+<div class="card form-stack">
+    <form method="get" class="toolbar">
         <p>
             <label for="id_connection">Подключение</label>
-            <select id="id_connection" name="connection">
+            <select id="id_connection" name="connection" onchange="this.form.submit()">
                 {% for conn in connections %}
                 <option value="{{ conn.slug }}" {% if selected_connection and conn.slug == selected_connection.slug %}selected{% endif %}>
                     {{ conn.name }} ({{ conn.slug }})
@@ -23,16 +22,23 @@
                 {% endfor %}
             </select>
         </p>
-        <button type="submit" class="btn btn-primary">Запустить диагностику</button>
-    </div>
+        <noscript>
+            <button type="submit" class="btn btn-muted">Выбрать</button>
+        </noscript>
+    </form>
     {% if selected_connection %}
     <p class="hint-text">
         Путь: <code>{{ selected_connection.root_path }}</code>
         · секрет: <code>{{ selected_connection.credential_ref }}</code>
         · режим: {{ selected_connection.get_write_mode_display }}
     </p>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="connection" value="{{ selected_connection.slug }}">
+        <button type="submit" class="btn btn-primary">Запустить диагностику</button>
+    </form>
     {% endif %}
-</form>
+</div>
 
 {% if report %}
 <div class="card verdict-{{ report.verdict }}">
