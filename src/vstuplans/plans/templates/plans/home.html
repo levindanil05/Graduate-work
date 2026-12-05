@@ -6,20 +6,41 @@
 {% include "ui/page_title.html" with title="Главная" subtitle=branding.product_name %}
 
 <div class="stats-grid">
+    {% if total_count %}
+    <a class="stat-tile stat-tile--link" href="{% url 'plans:plan_list' %}">
+        <strong>{{ total_count }}</strong>
+        <span>всего в реестре</span>
+    </a>
+    {% else %}
     <div class="stat-tile">
         <strong>{{ total_count }}</strong>
         <span>всего в реестре</span>
     </div>
+    {% endif %}
     {% for item in status_counts %}
+    {% if item.count %}
+    <a class="stat-tile stat-tile--link" href="{% url 'plans:plan_list' %}?status={{ item.value }}">
+        <strong>{{ item.count }}</strong>
+        <span>{{ item.label }}</span>
+    </a>
+    {% else %}
     <div class="stat-tile">
         <strong>{{ item.count }}</strong>
         <span>{{ item.label }}</span>
     </div>
+    {% endif %}
     {% endfor %}
+    {% if trash_count %}
+    <a class="stat-tile stat-tile--link" href="{% url 'plans:trash_list' %}">
+        <strong>{{ trash_count }}</strong>
+        <span>в корзине</span>
+    </a>
+    {% else %}
     <div class="stat-tile">
         <strong>{{ trash_count }}</strong>
         <span>в корзине</span>
     </div>
+    {% endif %}
 </div>
 
 <div class="toolbar-row">

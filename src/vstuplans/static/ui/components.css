@@ -369,6 +369,19 @@ label.force-dev {
   color: var(--color-primary);
 }
 
+a.stat-tile--link {
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+a.stat-tile--link:hover,
+a.stat-tile--link:focus-visible {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 1px var(--color-primary);
+  outline: none;
+}
+
 .prose p {
   margin-top: 0;
 }
