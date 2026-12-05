@@ -197,6 +197,58 @@ docker compose -f docker-compose.yml -f docker-compose.host.yml up -d
 Позже (несколько серверов / запрет сборки на проде): собирать образ в CI и
 публиковать в реестр; на сервере только `docker compose pull && up -d`.
 
+## Пересчёт реквизитов PLX (после обновления парсера)
+
+Реквизиты (`extracted_metadata`) пишутся при **загрузке новой редакции**.
+Повторная заливка **того же** файла (тот же content hash) новую редакцию не создаёт —
+метаданные не пересчитываются. После деплоя улучшенного парсера нужен
+принудительный прогон по уже лежащим в хранилище файлам.
+
+Команда читает файл редакции из хранилища, снова вызывает парсер и обновляет
+только JSON реквизитов. Каноническое имя, алиасы, номер редакции и workflow
+**не** меняются.
+
+На одном плане то же делает кнопка **«Пересчитать реквизиты»** на вкладке
+«Реквизиты плана» (только администратор). Для пачки — management-команда.
+
+Из каталога с compose (на сервере обычно `/containers/vstuplans/`):
+
+```bash
+# Сначала посмотреть, что попадёт в выборку
+docker compose -f docker-compose.yml -f docker-compose.host.yml \
+  exec web python manage.py reextract_plx_metadata --dry-run
+
+# Только редакции с пустыми реквизитами
+docker compose -f docker-compose.yml -f docker-compose.host.yml \
+  exec web python manage.py reextract_plx_metadata --only-empty --dry-run
+
+# Реальный прогон по всем PLX с файлом в хранилище
+docker compose -f docker-compose.yml -f docker-compose.host.yml \
+  exec web python manage.py reextract_plx_metadata
+
+# Один документ
+docker compose -f docker-compose.yml -f docker-compose.host.yml \
+  exec web python manage.py reextract_plx_metadata --document-id=<UUID>
+
+# При ошибке парсинга перевести редакцию в «Некорректный» (по умолчанию статус не трогается)
+docker compose -f docker-compose.yml -f docker-compose.host.yml \
+  exec web python manage.py reextract_plx_metadata --mark-invalid
+```
+
+Без оверлея host достаточно `docker compose exec web …` (если так поднят стек).
+Локально без Docker: из `src/vstuplans/` — `python manage.py reextract_plx_metadata …`.
+
+| Опция | Назначение |
+|-------|------------|
+| `--dry-run` | Только список редакций, без записи в БД |
+| `--only-empty` | Только редакции с пустым `extracted_metadata` |
+| `--document-id` | Ограничить одним документом (UUID) |
+| `--mark-invalid` | При ошибке разбора выставить статус «Некорректный» |
+
+Рекомендуемый порядок после обновления парсера: `--dry-run` → при необходимости
+`--only-empty` → полный прогон без `--mark-invalid`, ошибки смотреть в stderr
+и на вкладке реквизитов.
+
 ## Healthz
 
 Эндпоинт `/healthz` проверяет БД и хранилище:
