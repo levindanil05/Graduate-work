@@ -26,6 +26,11 @@ urlpatterns = [
     path('sync/runs/<uuid:run_id>/', views.sync_run_detail, name='sync_run_detail'),
     path('doc/<uuid:document_id>/', document_views.document_detail, name='document_detail'),
     path('doc/<uuid:document_id>/transition/', document_views.transition_status, name='transition_status'),
+    path(
+        'doc/<uuid:document_id>/reextract-metadata/',
+        document_views.reextract_metadata,
+        name='reextract_metadata',
+    ),
     path('doc/<uuid:document_id>/download/', document_views.download_current, name='download_current'),
     path(
         'doc/<uuid:document_id>/versions/<uuid:version_id>/download/',

@@ -312,6 +312,13 @@
     </ul>
     {% endif %}
     <h3>Реквизиты плана</h3>
+    {% if document.document_type == 'plx' and nav_is_admin and current_version.storage_key %}
+    <form method="post" action="{% url 'plans:reextract_metadata' document.id %}" style="margin-bottom:0.75rem">
+        {% csrf_token %}
+        <input type="hidden" name="version_id" value="{{ current_version.id }}">
+        <button type="submit" class="btn btn-muted">Пересчитать реквизиты</button>
+    </form>
+    {% endif %}
     <pre class="metadata">{% for key, value in current_version.extracted_metadata.items %}{{ key }}: {{ value }}
 {% empty %}—{% endfor %}</pre>
 {% else %}

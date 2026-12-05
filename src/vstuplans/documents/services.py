@@ -958,6 +958,84 @@ class DocumentApplicationService:
         )
         return self.discussions.add_message(msg)
 
+    def reextract_version_metadata(
+        self,
+        *,
+        version_id: UUID,
+        actor_user_id: int,
+        mark_invalid: bool = False,
+    ) -> DocumentVersion:
+        """Пересчитать extracted_metadata из файла в хранилище (без новой редакции).
+
+        Каноническое имя и алиасы не меняются. Статус — только при mark_invalid
+        и ошибке парсинга.
+        """
+        version = self.versions.get(version_id)
+        if version is None:
+            raise DomainValidationError(_('Version not found'))
+
+        document = self.documents.get(version.document_id)
+        if document is None:
+            raise DomainValidationError(_('Parent document not found'))
+
+        if str(document.document_type) != DocumentType.PLX:
+            raise DomainValidationError(_('Metadata re-extract is only supported for PLX'))
+
+        if not version.storage_key:
+            raise DomainValidationError(_('Version has no stored file'))
+
+        extractor = self._resolve_metadata_extractor(str(document.document_type))
+        if extractor is None:
+            raise DomainValidationError(_('No metadata extractor for document type: %(type)s') % {
+                'type': document.document_type,
+            })
+
+        try:
+            with self.storage.local_copy(version.storage_key) as local_path:
+                metadata = extractor.extract(local_path)
+        except Exception as exc:  # noqa: BLE001
+            parse_error = str(exc)
+            if mark_invalid and version.status != VersionStatus.INVALID:
+                self.mark_invalid_after_parse_failure(
+                    document=document,
+                    version=version,
+                    parse_error=parse_error,
+                )
+            else:
+                version.error_messages = tuple(
+                    [*[e for e in version.error_messages if e != parse_error], parse_error]
+                )
+                version.updated_at = datetime.now()
+                self.versions.save(version)
+            raise DomainValidationError(
+                _('Metadata extraction failed: %(error)s') % {'error': parse_error}
+            ) from exc
+
+        version.extracted_metadata = metadata
+        version.error_messages = ()
+        version.updated_at = datetime.now()
+        saved = self.versions.save(version)
+
+        try:
+            from documents.audit import log_action
+            from django.contrib.auth import get_user_model
+
+            actor = get_user_model().objects.filter(pk=actor_user_id).first()
+            log_action(
+                action='reextract_metadata',
+                actor=actor,
+                object_type='document_version',
+                object_id=str(saved.id),
+                metadata={
+                    'document_id': str(document.id),
+                    'keys': sorted(metadata.keys()) if isinstance(metadata, dict) else [],
+                },
+            )
+        except Exception:  # noqa: BLE001
+            pass
+
+        return saved
+
     def mark_invalid_after_parse_failure(
         self,
         *,

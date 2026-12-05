@@ -59,6 +59,18 @@ msgstr "Обнаружена повторная загрузка; возвращ
 msgid "Metadata extraction failed"
 msgstr "Не удалось извлечь метаданные"
 
+msgid "Metadata extraction failed: %(error)s"
+msgstr "Не удалось извлечь метаданные: %(error)s"
+
+msgid "Metadata re-extract is only supported for PLX"
+msgstr "Пересчёт реквизитов доступен только для учебных планов (PLX)"
+
+msgid "Version has no stored file"
+msgstr "У редакции нет файла в хранилище"
+
+msgid "No metadata extractor for document type: %(type)s"
+msgstr "Нет извлечения реквизитов для вида документа: %(type)s"
+
 # documents/workflow_ui.py — workflow action labels
 msgid "Submit for review"
 msgstr "Отправить на проверку"

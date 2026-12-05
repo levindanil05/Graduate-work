@@ -6,6 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import FileResponse, Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_http_methods
 
@@ -436,6 +437,49 @@ def _file_response(version: DocumentVersion) -> HttpResponse:
         as_attachment=True,
         filename=version.source_filename,
     )
+
+
+@login_required
+@require_http_methods(['POST'])
+def reextract_metadata(request: HttpRequest, document_id: UUID) -> HttpResponse:
+    from django.core.exceptions import PermissionDenied
+
+    from accounts.permissions import user_roles
+    from accounts.roles import Role
+
+    document = _get_document(document_id)
+    if Role.ADMINISTRATOR not in user_roles(request.user.pk):
+        raise PermissionDenied('Недостаточно прав для пересчёта реквизитов')
+
+    if document.document_type != 'plx':
+        messages.error(request, 'Пересчёт реквизитов доступен только для учебных планов (PLX)')
+        return redirect(f"{reverse('plans:document_detail', args=[document.id])}?tab=metadata")
+
+    version_id_raw = (request.POST.get('version_id') or '').strip()
+    if version_id_raw:
+        version = get_object_or_404(DocumentVersion, pk=version_id_raw, document_id=document.id)
+    else:
+        version = document.current_version
+        if version is None:
+            messages.error(request, 'Нет текущей редакции')
+            return redirect('plans:document_detail', document_id=document.id)
+
+    if not version.storage_key:
+        messages.error(request, 'У редакции нет файла в хранилище')
+        return redirect(f"{reverse('plans:document_detail', args=[document.id])}?tab=metadata")
+
+    try:
+        service = build_document_service()
+        service.reextract_version_metadata(
+            version_id=version.id,
+            actor_user_id=request.user.pk,
+            mark_invalid=False,
+        )
+        messages.success(request, 'Реквизиты пересчитаны из файла')
+    except DomainValidationError as exc:
+        messages.error(request, str(exc))
+
+    return redirect(f"{reverse('plans:document_detail', args=[document.id])}?tab=metadata")
 
 
 @login_required
