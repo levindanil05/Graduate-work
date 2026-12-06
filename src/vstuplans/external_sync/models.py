@@ -43,8 +43,15 @@ class SyncRunStatus(models.TextChoices):
     PLANNING = 'planning', 'Планирование'
     APPLYING = 'applying', 'Применение'
     COMPLETED = 'completed', 'Завершён'
+    COMPLETED_WITH_ERRORS = 'completed_with_errors', 'Завершён с ошибками'
     PAUSED = 'paused', 'Приостановлен'
     FAILED = 'failed', 'Ошибка'
+
+
+class SyncRunOrigin(models.TextChoices):
+    MANUAL_UI = 'manual_ui', 'Запущен из интерфейса'
+    MANUAL_CLI = 'manual_cli', 'Запущен из консоли'
+    SCHEDULE = 'schedule', 'Запущен по расписанию'
 
 
 class OutboundKind(models.TextChoices):
@@ -210,7 +217,7 @@ class SyncRun(TimestampedModel):
         verbose_name='Подключение',
     )
     status = models.CharField(
-        max_length=16,
+        max_length=32,
         choices=SyncRunStatus.choices,
         default=SyncRunStatus.QUEUED,
         verbose_name='Статус',
@@ -225,11 +232,45 @@ class SyncRun(TimestampedModel):
     errors_count = models.PositiveIntegerField(default=0, verbose_name='Ошибки')
     report_lines = models.JSONField(default=list, blank=True, verbose_name='Строки отчёта')
     stop_reason = models.TextField(blank=True, default='', verbose_name='Причина остановки')
+    started_at = models.DateTimeField(null=True, blank=True, verbose_name='Начат')
     finished_at = models.DateTimeField(null=True, blank=True, verbose_name='Завершён')
+    origin = models.CharField(
+        max_length=16,
+        choices=SyncRunOrigin.choices,
+        blank=True,
+        default='',
+        verbose_name='Источник запуска',
+    )
+    mode = models.CharField(max_length=16, blank=True, default='', verbose_name='Режим')
+    connection_slug = models.CharField(max_length=64, blank=True, default='', verbose_name='Код подключения')
+    connection_name = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        verbose_name='Название подключения',
+    )
+    unchanged_plans_count = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        verbose_name='Без изменений, есть в обоих хранилищах',
+    )
 
     class Meta:
         verbose_name = 'Прогон синхронизации'
         verbose_name_plural = 'Прогоны синхронизации'
+
+    @property
+    def duration_label(self) -> str:
+        if self.started_at is None or self.finished_at is None:
+            return ''
+        total = max(0, int((self.finished_at - self.started_at).total_seconds()))
+        hours, rest = divmod(total, 3600)
+        minutes, seconds = divmod(rest, 60)
+        if hours:
+            return f'{hours} ч {minutes} мин {seconds} с'
+        if minutes:
+            return f'{minutes} мин {seconds} с'
+        return f'{seconds} с'
 
 
 class OutboundIntent(TimestampedModel):

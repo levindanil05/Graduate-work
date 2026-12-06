@@ -4,7 +4,13 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
 from accounts.decorators import sync_required
-from external_sync.models import ExternalConnection, ExternalSyncSettings, SyncRun, SyncRunStatus
+from external_sync.models import (
+    ExternalConnection,
+    ExternalSyncSettings,
+    SyncRun,
+    SyncRunOrigin,
+    SyncRunStatus,
+)
 from external_sync.services.queue_mode import encode_queue_idempotency_key
 from external_sync.services.diagnostics import VERDICT_LABELS, run_connection_diagnostics
 
@@ -15,31 +21,70 @@ def plan_add(request):
     return redirect('admin:documents_document_changelist')
 
 
+EXPECTED_CREDENTIALS = {
+    'uo_readonly': 'YANDEX_DISK_UO_READONLY_TOKEN',
+    'mike_rw': 'YANDEX_DISK_MIKE_RW_TOKEN',
+}
+
+
+def _credential_warnings(connections):
+    warnings = []
+    for connection in connections:
+        expected = EXPECTED_CREDENTIALS.get(connection.slug)
+        if expected and connection.credential_ref != expected:
+            warnings.append(
+                f'«{connection.name}» использует ссылку на секрет {connection.credential_ref}, '
+                f'ожидается {expected}.'
+            )
+    return warnings
+
+
+def _selected_connection(request, connections):
+    if request.method == 'POST':
+        slug = (request.POST.get('connection') or '').strip()
+        return connections.filter(slug=slug).first(), slug
+    slug = (request.GET.get('connection') or '').strip()
+    if slug:
+        return connections.filter(slug=slug).first(), slug
+    incoming = connections.filter(enabled=True, pull_enabled=True)
+    if incoming.count() == 1:
+        connection = incoming.first()
+        return connection, connection.slug
+    return None, ''
+
+
 @sync_required
 @require_http_methods(['GET', 'POST'])
 def external_sync_dashboard(request):
     connections = ExternalConnection.objects.order_by('slug')
     settings = ExternalSyncSettings.get_solo()
-    selected_slug = request.GET.get('connection') or request.POST.get('connection')
-    if not selected_slug and connections.exists():
-        selected_slug = connections.first().slug
-
-    selected = connections.filter(slug=selected_slug).first()
+    selected, selected_slug = _selected_connection(request, connections)
     last_run = None
     if selected:
         last_run = SyncRun.objects.filter(connection=selected).order_by('-created_at').first()
 
-    if request.method == 'POST' and selected:
+    if request.method == 'POST':
+        if selected is None:
+            messages.error(request, 'Выберите подключение. Запуск без явного выбора отменён.')
+            return redirect(request.path)
         mode = request.POST.get('mode', 'full')
         if mode not in {'full', 'pull', 'push'}:
-            mode = 'full'
-        SyncRun.objects.create(
+            messages.error(request, 'Неизвестный режим синхронизации.')
+            return redirect(f'{request.path}?connection={selected.slug}')
+        if mode in {'push', 'full'} and selected.write_mode != 'read_write':
+            messages.error(request, 'Это подключение не позволяет отправку изменений.')
+            return redirect(f'{request.path}?connection={selected.slug}')
+        sync_run = SyncRun.objects.create(
             connection=selected,
             status=SyncRunStatus.QUEUED,
             idempotency_key=encode_queue_idempotency_key(mode),
+            origin=SyncRunOrigin.MANUAL_UI,
+            mode=mode,
+            connection_slug=selected.slug,
+            connection_name=selected.name,
         )
         messages.success(request, 'Синхронизация поставлена в очередь. Обработка идёт в фоне.')
-        return redirect(f'{request.path}?connection={selected.slug}')
+        return redirect('plans:sync_run_detail', run_id=sync_run.id)
 
     return render(
         request,
@@ -49,6 +94,8 @@ def external_sync_dashboard(request):
             'selected_connection': selected,
             'sync_settings': settings,
             'last_run': last_run,
+            'credential_warnings': _credential_warnings(connections),
+            'selection_required': selected is None and connections.exists(),
         },
     )
 
@@ -57,10 +104,7 @@ def external_sync_dashboard(request):
 @require_http_methods(['GET', 'POST'])
 def connection_diagnostics(request):
     connections = ExternalConnection.objects.order_by('slug')
-    selected_slug = request.GET.get('connection') or request.POST.get('connection')
-    if not selected_slug and connections.exists():
-        selected_slug = connections.first().slug
-    selected = connections.filter(slug=selected_slug).first()
+    selected, _selected_slug = _selected_connection(request, connections)
     report = None
 
     if request.method == 'POST' and selected:

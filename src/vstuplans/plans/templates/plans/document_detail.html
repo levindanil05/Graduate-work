@@ -140,6 +140,16 @@
 </table>
 
 {% elif tab == 'workflow' %}
+{% if workflow_participants %}
+<div class="card">
+    <h3>Участники согласования</h3>
+    <ul>
+        {% for person in workflow_participants %}
+        <li>{{ person.role }}: {{ person.name }}</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
 <table class="data-table">
     <thead>
         <tr>

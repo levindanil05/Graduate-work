@@ -6,12 +6,18 @@
 {% include "ui/page_title.html" with title="Отчёт прогона" %}
 
 <p class="breadcrumbs">
-    <a href="{% url 'plans:external_sync_dashboard' %}?connection={{ sync_run.connection.slug }}">← К синхронизации</a>
+    <a href="{% url 'plans:external_sync_dashboard' %}?connection={{ sync_run.connection_slug|default:sync_run.connection.slug }}">← К синхронизации</a>
 </p>
 
 <div class="card">
-    <p>Подключение: {{ sync_run.connection.name }}</p>
+    <p>Подключение: {{ sync_run.connection_name|default:sync_run.connection.name }}{% if sync_run.connection_slug %} (<code>{{ sync_run.connection_slug }}</code>){% endif %}</p>
+    {% if sync_run.origin %}<p>Источник: {{ sync_run.get_origin_display }}{% if sync_run.mode %}, режим: {{ sync_run.mode }}{% endif %}</p>{% endif %}
     <p>Статус: {{ sync_run.get_status_display }}</p>
+    <p>
+        Начат: {% if sync_run.started_at %}{{ sync_run.started_at|date:"d.m.Y H:i:s" }}{% else %}—{% endif %},
+        завершён: {% if sync_run.finished_at %}{{ sync_run.finished_at|date:"d.m.Y H:i:s" }}{% else %}—{% endif %}
+        {% if sync_run.duration_label %}· длительность: {{ sync_run.duration_label }}{% endif %}
+    </p>
     <p>
         Импортировано: {{ sync_run.imported_count }},
         опубликовано: {{ sync_run.published_count }},
@@ -19,6 +25,8 @@
         дубликаты: {{ sync_run.duplicates_count }},
         конфликты: {{ sync_run.conflicts_count }},
         пропущено: {{ sync_run.skipped_count }},
+        без изменений, есть в обоих хранилищах:
+        {% if sync_run.unchanged_plans_count is None %}не проверялось{% else %}{{ sync_run.unchanged_plans_count }}{% endif %},
         ошибки: {{ sync_run.errors_count }}
     </p>
     {% if sync_run.stop_reason %}
@@ -28,7 +36,23 @@
 
 <section class="card">
     <h2>Строки отчёта</h2>
-    <pre class="pre-wrap metadata">{% for line in sync_run.report_lines %}{{ line }}
-{% empty %}Без изменений{% endfor %}</pre>
+    {% if sync_run.report_lines %}
+    <ul>
+        {% for line in sync_run.report_lines %}
+        <li>
+            {% if line.message %}
+                {{ line.message }}
+                {% if line.document_id %}
+                · <a href="{% url 'plans:document_detail' line.document_id %}">Открыть план</a>
+                {% endif %}
+            {% else %}
+                {{ line }}
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p>Без изменений</p>
+    {% endif %}
 </section>
 {% endblock %}

@@ -59,6 +59,8 @@ class Command(BaseCommand):
             sync_run=sync_run,
             pull_only=mode == 'pull',
             push_only=mode == 'push',
+            origin=sync_run.origin or 'manual_ui',
+            mode=mode,
         )
         return True
 
@@ -86,7 +88,7 @@ class Command(BaseCommand):
                 continue
 
             self.stdout.write(f'Расписание: {connection.slug}')
-            ReconciliationService(connection).run(from_schedule=True)
+            ReconciliationService(connection).run(from_schedule=True, origin='schedule', mode='full')
             ran = True
 
         return ran

@@ -218,6 +218,103 @@ class WorkflowTransition(TimestampedModel):
         verbose_name_plural = 'Переходы workflow'
 
 
+class DocumentLifecycleProfile(models.Model):
+    document_type = models.CharField(max_length=80, unique=True, verbose_name='Вид документа')
+    view_roles = models.JSONField(default=list, blank=True, verbose_name='Кто просматривает')
+    create_roles = models.JSONField(default=list, blank=True, verbose_name='Кто создаёт')
+    update_roles = models.JSONField(default=list, blank=True, verbose_name='Кто загружает новую редакцию')
+
+    class Meta:
+        verbose_name = 'Профиль жизненного цикла'
+        verbose_name_plural = 'Профили жизненного цикла'
+
+    def __str__(self) -> str:
+        return self.document_type
+
+
+class DocumentLifecycleStatus(models.Model):
+    profile = models.ForeignKey(
+        DocumentLifecycleProfile,
+        on_delete=models.CASCADE,
+        related_name='statuses',
+        verbose_name='Профиль',
+    )
+    code = models.CharField(max_length=32, choices=VersionStatus.choices, verbose_name='Код')
+    label = models.CharField(max_length=120, verbose_name='Подпись')
+    position = models.PositiveIntegerField(default=0, verbose_name='Порядок')
+
+    class Meta:
+        verbose_name = 'Статус профиля'
+        verbose_name_plural = 'Статусы профиля'
+        ordering = ['position', 'id']
+        constraints = [
+            models.UniqueConstraint(fields=['profile', 'code'], name='uniq_lifecycle_status_code'),
+        ]
+
+
+class DocumentLifecycleTransition(models.Model):
+    profile = models.ForeignKey(
+        DocumentLifecycleProfile,
+        on_delete=models.CASCADE,
+        related_name='transitions',
+        verbose_name='Профиль',
+    )
+    action = models.CharField(max_length=64, verbose_name='Действие')
+    label = models.CharField(max_length=120, blank=True, default='', verbose_name='Подпись')
+    from_status = models.CharField(max_length=32, verbose_name='Из статуса')
+    to_status = models.CharField(max_length=32, verbose_name='В статус')
+    roles = models.JSONField(default=list, blank=True, verbose_name='Роли')
+    requires_comment = models.BooleanField(default=False, verbose_name='Комментарий обязателен')
+    enabled = models.BooleanField(default=True, verbose_name='Включён')
+
+    class Meta:
+        verbose_name = 'Переход профиля'
+        verbose_name_plural = 'Переходы профиля'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['profile', 'from_status', 'to_status'],
+                name='uniq_lifecycle_transition_pair',
+            ),
+        ]
+
+
+class FixRequestStatus(models.TextChoices):
+    OPEN = 'open', 'Открыт'
+    ANSWERED = 'answered', 'Исправлен'
+    INSISTED = 'insisted', 'Повторно отправлен без изменений'
+
+
+class FixRequest(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    document = models.ForeignKey(Document, on_delete=models.CASCADE, related_name='fix_requests')
+    source_version = models.ForeignKey(
+        DocumentVersion,
+        on_delete=models.CASCADE,
+        related_name='fix_requests',
+    )
+    requester_id = models.IntegerField(verbose_name='Кто отправил на доработку')
+    comment = models.TextField(blank=True, default='', verbose_name='Замечание')
+    status = models.CharField(
+        max_length=16,
+        choices=FixRequestStatus.choices,
+        default=FixRequestStatus.OPEN,
+        verbose_name='Состояние',
+    )
+    response_version = models.ForeignKey(
+        DocumentVersion,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='fix_responses',
+        verbose_name='Редакция с исправлениями',
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Создан')
+
+    class Meta:
+        verbose_name = 'Запрос на доработку'
+        verbose_name_plural = 'Запросы на доработку'
+
+
 class DocumentTypeStrategy(models.Model):
     document_type = models.CharField(max_length=80, unique=True, verbose_name='Тип документа')
     naming_strategy_key = models.CharField(max_length=120, verbose_name='Стратегия именования')

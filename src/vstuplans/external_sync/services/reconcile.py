@@ -6,6 +6,7 @@ import uuid
 from datetime import timedelta
 from pathlib import Path
 
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -25,6 +26,7 @@ from external_sync.models import (
     ReplicaSyncState,
     SyncConflict,
     SyncRun,
+    SyncRunOrigin,
     SyncRunStatus,
     WriteMode,
 )
@@ -46,9 +48,12 @@ class ReconciliationService:
         provider: ExternalStorageProvider | None = None,
     ) -> None:
         self.connection = connection
-        self.provider = provider or ConnectionRegistry().build_provider(connection)
+        self.provider = provider
         self.documents = build_document_service()
-        self.report: list[str] = []
+        self.report: list = []
+        self._changed_document_ids: set = set()
+        self._unchanged_document_ids: set = set()
+        self._pull_checked = False
 
     def _gate_pull(self) -> bool:
         settings = ExternalSyncSettings.get_solo()
@@ -92,6 +97,8 @@ class ReconciliationService:
         push_only: bool = False,
         sync_run: SyncRun | None = None,
         from_schedule: bool = False,
+        origin: str = '',
+        mode: str = '',
     ) -> SyncRun:
         queued = sync_run is not None and sync_run.status == SyncRunStatus.QUEUED
 
@@ -108,37 +115,42 @@ class ReconciliationService:
             sync_run.status = SyncRunStatus.PLANNING
             sync_run.save(update_fields=['status', 'updated_at'])
 
+        self._stamp_run(sync_run, origin=origin, mode=mode, pull_only=pull_only, push_only=push_only, from_schedule=from_schedule)
+
         if queued:
             if not self.connection.manual_run_enabled:
                 sync_run.status = SyncRunStatus.PAUSED
                 sync_run.stop_reason = 'Ручной запуск запрещён настройкой подключения'
-                sync_run.finished_at = timezone.now()
-                sync_run.save()
-                return sync_run
+                return self._finish_run(sync_run)
         elif from_schedule:
             if not self.connection.schedule_enabled:
                 sync_run.status = SyncRunStatus.PAUSED
                 sync_run.stop_reason = 'Расписание выключено для подключения'
-                sync_run.finished_at = timezone.now()
-                sync_run.save()
-                return sync_run
+                return self._finish_run(sync_run)
         elif not self.connection.manual_run_enabled and not self.connection.schedule_enabled:
             sync_run.status = SyncRunStatus.PAUSED
             sync_run.stop_reason = 'Ручной запуск запрещён настройкой подключения'
-            sync_run.finished_at = timezone.now()
-            sync_run.save()
-            return sync_run
+            return self._finish_run(sync_run)
+
+        try:
+            if self.provider is None:
+                self.provider = ConnectionRegistry().build_provider(self.connection)
+        except Exception as exc:  # noqa: BLE001
+            sync_run.status = SyncRunStatus.FAILED
+            sync_run.stop_reason = str(exc)
+            sync_run.errors_count += 1
+            self.report.append(f'Ошибка подключения: {exc}')
+            return self._finish_run(sync_run)
 
         if not self._acquire_lease():
             sync_run.status = SyncRunStatus.PAUSED
             sync_run.stop_reason = 'Другой прогон уже выполняется для этого подключения'
-            sync_run.finished_at = timezone.now()
-            sync_run.save()
-            return sync_run
+            return self._finish_run(sync_run)
 
+        sync_run.started_at = timezone.now()
         try:
             sync_run.status = SyncRunStatus.APPLYING
-            sync_run.save(update_fields=['status', 'updated_at'])
+            sync_run.save(update_fields=['status', 'started_at', 'updated_at'])
 
             do_push = self._gate_push() and not pull_only
             do_pull = self._gate_pull() and not push_only
@@ -160,12 +172,45 @@ class ReconciliationService:
             sync_run.stop_reason = str(exc)
             sync_run.errors_count += 1
             self.report.append(f'Ошибка прогона: {exc}')
-        finally:
-            self._release_lease()
-            sync_run.report_lines = self.report
-            sync_run.finished_at = timezone.now()
-            sync_run.save()
+        return self._finish_run(sync_run, release_lease=True)
 
+    def _stamp_run(self, sync_run, *, origin, mode, pull_only, push_only, from_schedule) -> None:
+        sync_run.connection_slug = self.connection.slug
+        sync_run.connection_name = self.connection.name
+        if origin:
+            sync_run.origin = origin
+        elif from_schedule:
+            sync_run.origin = SyncRunOrigin.SCHEDULE
+        elif not sync_run.origin:
+            sync_run.origin = SyncRunOrigin.MANUAL_CLI
+        if mode:
+            sync_run.mode = mode
+        elif not sync_run.mode:
+            if pull_only:
+                sync_run.mode = 'pull'
+            elif push_only:
+                sync_run.mode = 'push'
+            else:
+                sync_run.mode = 'full'
+
+    def _finish_run(self, sync_run: SyncRun, *, release_lease: bool = False) -> SyncRun:
+        if self._pull_checked:
+            sync_run.unchanged_plans_count = len(
+                self._unchanged_document_ids - self._changed_document_ids
+            )
+        if sync_run.status == SyncRunStatus.COMPLETED and sync_run.errors_count:
+            sync_run.status = SyncRunStatus.COMPLETED_WITH_ERRORS
+        if release_lease:
+            self._release_lease()
+        sync_run.report_lines = self.report
+        sync_run.finished_at = timezone.now()
+        sync_run.save()
+        try:
+            from notifications.services import notify_sync_finished
+
+            notify_sync_finished(sync_run)
+        except ImportError:
+            pass
         return sync_run
 
     def _process_outbound_intents(self, sync_run: SyncRun) -> None:
@@ -185,9 +230,11 @@ class ReconciliationService:
                 if intent.kind == OutboundKind.PUBLISH_ACTIVE:
                     self._publish_active(intent)
                     sync_run.published_count += 1
+                    self._changed_document_ids.add(intent.version.document_id)
                 elif intent.kind == OutboundKind.MOVE_TO_ARCHIVE:
                     self._move_to_archive(intent)
                     sync_run.archived_count += 1
+                    self._changed_document_ids.add(intent.version.document_id)
                 intent.status = OutboundStatus.DONE
                 intent.save(update_fields=['status', 'updated_at'])
             except ReadOnlyStorageError as exc:
@@ -251,6 +298,7 @@ class ReconciliationService:
             replica.save()
 
     def _process_pull(self, sync_run: SyncRun) -> None:
+        self._pull_checked = True
         inventory = [item for item in self.provider.list('/') if not item.is_dir]
         seen_paths: set[str] = set()
 
@@ -263,7 +311,7 @@ class ReconciliationService:
             snapshot = RemoteObjectSnapshot.objects.filter(
                 connection=self.connection,
                 remote_path=item.path,
-            ).first()
+            ).select_related('version', 'version__document').first()
 
             fingerprint_same = (
                 snapshot
@@ -273,6 +321,7 @@ class ReconciliationService:
                 and snapshot.size == item.size
             )
             if fingerprint_same and snapshot.content_hash:
+                self._remember_unchanged(snapshot)
                 sync_run.skipped_count += 1
                 self._touch_snapshot(snapshot, item)
                 continue
@@ -281,32 +330,75 @@ class ReconciliationService:
                 VersionStatus.APPROVED if role == RemoteRole.ACTIVE else VersionStatus.ARCHIVED
             )
             try:
-                version = self._import_remote_file(item, trusted_status, sync_run)
+                version, outcome = self._import_remote_file(item, trusted_status, sync_run)
             except Exception as exc:  # noqa: BLE001
                 sync_run.errors_count += 1
-                self.report.append(f'Ошибка импорта {item.path}: {exc}')
+                phase = 'скачивание' if getattr(exc, 'sync_phase', '') == 'download' else 'импорт'
+                self.report.append({
+                    'phase': phase,
+                    'path': item.path,
+                    'message': f'Ошибка ({phase}) {item.path}: {exc}',
+                })
                 continue
 
             if version is None:
                 continue
 
-            self._upsert_snapshot(item, role, version)
-            self._upsert_replica(
-                version,
-                item.path,
-                role,
-                ReplicaSyncState.IN_SYNC,
-                is_primary=(role == RemoteRole.ACTIVE),
-            )
-            sync_run.imported_count += 1
+            try:
+                with transaction.atomic():
+                    self._upsert_snapshot(item, role, version)
+                    self._upsert_replica(
+                        version,
+                        item.path,
+                        role,
+                        ReplicaSyncState.IN_SYNC,
+                        is_primary=(role == RemoteRole.ACTIVE),
+                    )
+            except Exception as exc:  # noqa: BLE001
+                sync_run.errors_count += 1
+                self.report.append({
+                    'phase': 'связь',
+                    'path': item.path,
+                    'document_id': str(version.document_id),
+                    'version_id': str(version.id),
+                    'message': (
+                        f'Редакция сохранена, но связь с внешней копией не записана '
+                        f'({item.path}): {exc}'
+                    ),
+                })
+                continue
+
+            if outcome == 'duplicate':
+                sync_run.duplicates_count += 1
+            else:
+                sync_run.imported_count += 1
+                self._changed_document_ids.add(version.document_id)
 
         self._handle_missing_remotes(seen_paths, sync_run)
+
+    def _remember_unchanged(self, snapshot: RemoteObjectSnapshot) -> None:
+        version = snapshot.version
+        document = version.document if version is not None else None
+        if (
+            snapshot.role == RemoteRole.ACTIVE
+            and version is not None
+            and document is not None
+            and document.approved_version_id == version.id
+            and version.status == VersionStatus.APPROVED.value
+            and version.content_hash
+            and version.content_hash == snapshot.content_hash
+        ):
+            self._unchanged_document_ids.add(document.id)
 
     def _import_remote_file(self, item, trusted_status, sync_run):
         with tempfile.NamedTemporaryFile(suffix='.plx', delete=False) as tmp:
             tmp_path = tmp.name
         try:
-            self.provider.download(item.path, tmp_path)
+            try:
+                self.provider.download(item.path, tmp_path)
+            except Exception as exc:  # noqa: BLE001
+                exc.sync_phase = 'download'  # type: ignore[attr-defined]
+                raise
             result = self.documents.import_trusted_plx(
                 file_path=Path(tmp_path),
                 source_filename=Path(item.path).name,
@@ -317,17 +409,16 @@ class ReconciliationService:
                 os.unlink(tmp_path)
 
         if result.status == 'already_exists':
-            sync_run.duplicates_count += 1
             if result.version_id:
-                return DocumentVersion.objects.get(pk=result.version_id)
-            return None
+                return DocumentVersion.objects.get(pk=result.version_id), 'duplicate'
+            return None, 'duplicate'
         if result.status == 'ambiguous_match':
             sync_run.skipped_count += 1
             self.report.append(f'Требует обработки: неоднозначное совпадение для {item.path}')
-            return None
+            return None, 'ambiguous'
         if result.version_id:
-            return DocumentVersion.objects.get(pk=result.version_id)
-        return None
+            return DocumentVersion.objects.get(pk=result.version_id), 'imported'
+        return None, 'empty'
 
     def _upsert_snapshot(self, item, role, version: DocumentVersion) -> None:
         RemoteObjectSnapshot.objects.update_or_create(

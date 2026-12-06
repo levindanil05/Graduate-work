@@ -8,6 +8,7 @@
             {% if user_role_label %}<span class="account-role">{{ user_role_label }}</span>{% endif %}
         </summary>
         <div class="account-panel">
+            <a href="{% url 'notifications:list' %}">Уведомления{% if unread_notifications %} ({{ unread_notifications }}){% endif %}</a>
             <a href="{% url 'feedback:my_list' %}">Мои обращения</a>
             <a href="{% feedback_create_url %}">Написать в поддержку</a>
             {% if nav_can_manage_feedback %}

@@ -10,6 +10,7 @@ urlpatterns = [
     path('healthz', healthz, name='healthz'),
     path('accounts/', include('accounts.urls')),
     path('feedback/', include('feedback.urls')),
+    path('notifications/', include('notifications.urls')),
     path('help/', include('helpcenter.urls')),
     path('', include('plans.urls')),
 ]

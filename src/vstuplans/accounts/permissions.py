@@ -133,7 +133,7 @@ class RolePermissionService:
 
     def can_upload_version(self, user_id: int, document: Document) -> bool:
         doc_type = _document_type_of(document)
-        if doc_type and doc_type != 'plx':
+        if doc_type:
             return user_can_update_of_type(user_id, doc_type)
         return user_can_upload(user_id)
 

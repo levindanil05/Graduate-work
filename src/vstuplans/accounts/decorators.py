@@ -64,7 +64,10 @@ def upload_required(view_func):
     @login_required
     @wraps(view_func)
     def _wrapped(request, *args, **kwargs):
-        if user_can_upload(request) or user_has_role(request, Role.ADMINISTRATOR):
+        from accounts.permissions import user_can_create_of_type, user_can_update_of_type
+
+        uid = _user_id(request)
+        if user_can_create_of_type(uid, 'plx') or user_can_update_of_type(uid, 'plx'):
             return view_func(request, *args, **kwargs)
         raise PermissionDenied('Загрузка доступна разработчику УП или администратору')
 

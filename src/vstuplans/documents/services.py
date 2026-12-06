@@ -344,6 +344,7 @@ class DocumentApplicationService:
                 metadata=metadata,
                 name_policy=request.name_policy,
             )
+            self._attach_open_fix(document.id, saved_version.id)
             # Reload after possible rename/policy updates.
             document = self.documents.get(document.id) or document
             saved_version = self.versions.get_active_version(document.id) or saved_version
@@ -628,6 +629,9 @@ class DocumentApplicationService:
             )
 
         normalized_comment = action_comment.strip()
+        same_revision_resubmit = rule.action == WorkflowAction.RESUBMIT
+        if same_revision_resubmit and not normalized_comment:
+            raise DomainValidationError(_('Comment is required for this transition'))
         if rule.requires_comment and not normalized_comment and not allow_without_comment:
             raise DomainValidationError(_('Comment is required for this transition'))
 
@@ -682,6 +686,24 @@ class DocumentApplicationService:
                 document.approved_version_id = saved_version.id
             document.updated_at = datetime.now()
             self.documents.save(document)
+            self._record_fix_cycle(
+                rule_action=rule.action,
+                document_id=document.id,
+                version_id=saved_version.id,
+                actor_user_id=actor_user_id,
+                comment=normalized_comment,
+            )
+            transition_id = transition.id
+            document_id = document.id
+            version_id = saved_version.id
+            transaction.on_commit(
+                lambda: _notify_saved_transition(
+                    document_id,
+                    version_id,
+                    transition_id,
+                    actor_user_id,
+                )
+            )
 
         if target_status == VersionStatus.APPROVED:
             try:
@@ -943,8 +965,64 @@ class DocumentApplicationService:
             self.documents.save(document)
         return saved
 
+    def _attach_open_fix(self, document_id: UUID, version_id: UUID) -> None:
+        from documents.models import FixRequest, FixRequestStatus
+
+        fix_request = (
+            FixRequest.objects.filter(
+                document_id=document_id,
+                status=FixRequestStatus.OPEN,
+                response_version__isnull=True,
+            )
+            .order_by('-created_at')
+            .first()
+        )
+        if fix_request is not None and fix_request.source_version_id != version_id:
+            fix_request.response_version_id = version_id
+            fix_request.save(update_fields=['response_version'])
+
+    def _record_fix_cycle(
+        self,
+        *,
+        rule_action: WorkflowAction,
+        document_id: UUID,
+        version_id: UUID,
+        actor_user_id: int,
+        comment: str,
+    ) -> None:
+        from documents.models import FixRequest, FixRequestStatus
+
+        if rule_action == WorkflowAction.REQUEST_FIX:
+            FixRequest.objects.create(
+                document_id=document_id,
+                source_version_id=version_id,
+                requester_id=actor_user_id,
+                comment=comment,
+            )
+        elif rule_action == WorkflowAction.RESUBMIT:
+            self.add_discussion_message(
+                version_id=version_id,
+                author_user_id=actor_user_id,
+                message=comment,
+                notify=False,
+            )
+            FixRequest.objects.filter(
+                source_version_id=version_id,
+                status=FixRequestStatus.OPEN,
+            ).update(status=FixRequestStatus.INSISTED)
+        elif rule_action == WorkflowAction.SUBMIT:
+            FixRequest.objects.filter(
+                response_version_id=version_id,
+                status=FixRequestStatus.OPEN,
+            ).update(status=FixRequestStatus.ANSWERED)
+
     def add_discussion_message(
-        self, *, version_id: UUID, author_user_id: int, message: str
+        self,
+        *,
+        version_id: UUID,
+        author_user_id: int,
+        message: str,
+        notify: bool = True,
     ) -> DiscussionMessage:
         version = self.versions.get(version_id)
         if version is None:
@@ -956,7 +1034,20 @@ class DocumentApplicationService:
             message=message.strip(),
             created_at=datetime.now(),
         )
-        return self.discussions.add_message(msg)
+        saved = self.discussions.add_message(msg)
+        if notify:
+            document_id = version.document_id
+            message_id = saved.id
+            transaction.on_commit(
+                lambda: _notify_saved_discussion(
+                    document_id,
+                    version_id,
+                    message_id,
+                    author_user_id,
+                )
+            )
+        return saved
+
 
     def reextract_version_metadata(
         self,
@@ -1142,3 +1233,29 @@ class DocumentApplicationService:
                 'delete_dependents': delete_dependents,
             },
         )
+
+def _notify_saved_transition(document_id, version_id, transition_id, actor_user_id) -> None:
+    try:
+        from notifications.services import notify_transition
+    except ImportError:
+        return
+    notify_transition(
+        document_id=document_id,
+        version_id=version_id,
+        transition_id=transition_id,
+        actor_user_id=actor_user_id,
+    )
+
+
+def _notify_saved_discussion(document_id, version_id, message_id, author_user_id) -> None:
+    try:
+        from notifications.services import notify_discussion
+    except ImportError:
+        return
+    notify_discussion(
+        document_id=document_id,
+        version_id=version_id,
+        message_id=message_id,
+        author_user_id=author_user_id,
+    )
+

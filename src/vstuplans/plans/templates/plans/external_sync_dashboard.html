@@ -44,6 +44,31 @@
     </tbody>
 </table>
 
+{% if credential_warnings %}
+<div class="card">
+    {% for warning in credential_warnings %}
+    <p>{{ warning }}</p>
+    {% endfor %}
+</div>
+{% endif %}
+
+{% if selection_required %}
+<div class="card">
+    <form method="get">
+        <p>
+            <label for="id_connection">Подключение для прогона</label>
+            <select id="id_connection" name="connection" required>
+                <option value="">Выберите подключение</option>
+                {% for conn in connections %}
+                <option value="{{ conn.slug }}">{{ conn.name }}</option>
+                {% endfor %}
+            </select>
+        </p>
+        <button type="submit" class="btn btn-primary">Выбрать</button>
+    </form>
+</div>
+{% endif %}
+
 {% if selected_connection %}
 <div class="card form-stack">
     <form method="get">

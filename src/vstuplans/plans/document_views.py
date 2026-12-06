@@ -19,6 +19,7 @@ from accounts.permissions import (
 from documents.entities import DocumentVersion as DomainVersion
 from documents.entities import VersionStatus
 from documents.factory import build_document_service
+from notifications.services import describe_participants
 from documents.infra.storage import build_storage_port
 from documents.models import DiscussionThread, Document, DocumentVersion, WorkflowTransition
 from documents.services import DomainValidationError
@@ -159,7 +160,7 @@ def document_detail(request: HttpRequest, document_id: UUID) -> HttpResponse:
     current = document.current_version
     can_edit = user_can_edit_document(request)
     if document.document_type == 'plx':
-        can_upload = user_can_upload(request)
+        can_upload = user_can_update_of_type(request.user.pk, 'plx')
     else:
         can_upload = user_can_update_of_type(request.user.pk, document.document_type)
     can_view = user_can_view_of_type(request.user.pk, document.document_type)
@@ -346,6 +347,7 @@ def document_detail(request: HttpRequest, document_id: UUID) -> HttpResponse:
             'current_download_href': current_download_href,
             'companion_slots': companion_slots,
             'related_to': related_to,
+            'workflow_participants': describe_participants(document),
             'process_diagram': process_diagram_context(
                 current_status=current.status if current else None,
                 include_transitions=False,

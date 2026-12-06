@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
 
@@ -132,7 +133,23 @@ class YandexDiskProvider(ExternalStorageProvider):
 
     def download(self, path: str, local_path: str) -> None:
         absolute = self._to_remote_path(path)
-        self._api(lambda: self.disk.download(absolute, local_path))
+        disk = self.disk
+        previous_retries = getattr(disk, 'n_retries', None)
+
+        def attempt() -> None:
+            if os.path.exists(local_path):
+                os.remove(local_path)
+            if previous_retries is not None:
+                disk.n_retries = 0
+            try:
+                disk.download(absolute, local_path)
+            finally:
+                if previous_retries is not None:
+                    disk.n_retries = previous_retries
+
+        # Первая попытка и до трёх повторов. Внутренние повторы SDK на это время отключаются,
+        # чтобы два цикла не складывались. Остальные операции провайдера не меняются.
+        call_with_backoff(attempt, max_attempts=4, operation='скачивания', path=path)
 
     def upload(self, local_path: str, dest_path: str, *, overwrite: bool = False) -> None:
         self._guard_write()

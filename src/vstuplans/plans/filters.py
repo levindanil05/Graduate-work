@@ -1,6 +1,7 @@
 import django_filters
 from django.db.models import Q
 
+from documents.lifecycle import get_lifecycle_profile
 from documents.models import DocumentVersion, VersionStatus
 
 
@@ -9,6 +10,14 @@ class PlxDocumentFilter(django_filters.FilterSet):
         choices=VersionStatus.choices,
         label='Статус',
     )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        profile = get_lifecycle_profile('plx')
+        labels = {item.code: item.label for item in profile.statuses}
+        self.filters['status'].extra['choices'] = [
+            (value, labels.get(value, label)) for value, label in VersionStatus.choices
+        ]
     faculty = django_filters.CharFilter(
         method='filter_faculty',
         label='Факультет',

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block title %}Уведомления{% endblock %}
+
+{% block content %}
+{% include "ui/page_title.html" with title="Уведомления" %}
+
+{% for note in notifications %}
+<article class="card">
+    <h2>{{ note.title }}</h2>
+    <p>{{ note.body|default:"" }}</p>
+    <p>{{ note.created_at|date:"d.m.Y H:i" }}{% if note.read_at %} · прочитано{% else %} · новое{% endif %}</p>
+    {% if note.link %}
+    <form method="post" action="{% url 'notifications:read' note.id %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-primary">Открыть</button>
+    </form>
+    {% endif %}
+</article>
+{% empty %}
+<p>Уведомлений нет.</p>
+{% endfor %}
+{% endblock %}

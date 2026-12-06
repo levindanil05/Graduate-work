@@ -190,6 +190,7 @@ INSTALLED_APPS = [
     'plans',
     'feedback',
     'helpcenter',
+    'notifications',
 ]
 
 MIDDLEWARE = [
@@ -220,6 +221,7 @@ TEMPLATES = [
                 'accounts.context_processors.role_context',
                 'accounts.context_processors.branding_context',
                 'accounts.context_processors.nav_context',
+                'notifications.context.notification_context',
             ],
         },
     },

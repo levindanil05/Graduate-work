@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import lru_cache
 
 from documents.entities import VersionStatus, WorkflowAction
 from documents.workflow_rules import ANY_STATUS, TRANSITION_RULES, TransitionRule
@@ -186,13 +185,47 @@ def _parse_lifecycle(raw: dict | None) -> LifecycleProfile | None:
     )
 
 
+def profile_from_record(record) -> LifecycleProfile:
+    statuses = tuple(
+        LifecycleStatus(code=item.code, label=item.label)
+        for item in record.statuses.all()
+    )
+    transitions = tuple(
+        LifecycleTransition(
+            action=item.action,
+            label=item.label,
+            from_status=item.from_status,
+            to_status=item.to_status,
+            roles=tuple(item.roles or ()),
+            requires_comment=item.requires_comment,
+        )
+        for item in record.transitions.all()
+        if item.enabled
+    )
+    return LifecycleProfile(
+        statuses=statuses,
+        transitions=transitions,
+        create_roles=frozenset(record.create_roles or ()),
+        update_roles=frozenset(record.update_roles or ()),
+        view_roles=frozenset(record.view_roles or ()),
+    )
+
+
 class SettingsLifecycleProvider:
-    """Поставщик профилей из реестра видов (settings.DOCUMENT_TYPES)."""
+    """Сохранённый профиль из админки, иначе реестр settings.DOCUMENT_TYPES."""
 
     def profile_for(self, document_type: str) -> LifecycleProfile:
-        from documents.document_types import get_spec, UnknownDocumentType
+        from documents.document_types import UnknownDocumentType, get_spec
+        from documents.models import DocumentLifecycleProfile
 
         key = str(document_type)
+        record = (
+            DocumentLifecycleProfile.objects.filter(document_type=key)
+            .prefetch_related('statuses', 'transitions')
+            .first()
+        )
+        if record is not None:
+            return profile_from_record(record)
         try:
             spec = get_spec(key)
         except UnknownDocumentType:
@@ -216,10 +249,8 @@ def reset_lifecycle_provider() -> None:
     """Сброс для тестов с override_settings."""
     global _provider
     _provider = None
-    get_lifecycle_profile.cache_clear()
 
 
-@lru_cache(maxsize=64)
 def get_lifecycle_profile(document_type: str) -> LifecycleProfile:
     return get_lifecycle_provider().profile_for(document_type)
 

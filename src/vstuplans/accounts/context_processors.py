@@ -6,8 +6,10 @@ from django.http import HttpRequest
 
 from accounts.permissions import (
     primary_role_display,
+    user_can_create_of_type,
     user_can_hard_delete,
     user_can_manage_feedback,
+    user_can_update_of_type,
     user_can_manage_sync,
     user_can_upload,
     user_roles,
@@ -38,7 +40,9 @@ def nav_context(request: HttpRequest) -> dict:
     roles = user_roles(user.pk) if authenticated else frozenset()
     is_admin = Role.ADMINISTRATOR in roles or (authenticated and user.is_superuser)
     return {
-        'nav_can_upload': authenticated and user_can_upload(user.pk),
+        'nav_can_upload': authenticated and (
+            user_can_create_of_type(user.pk, 'plx') or user_can_update_of_type(user.pk, 'plx')
+        ),
         'nav_can_manage_sync': authenticated and user_can_manage_sync(user.pk),
         'nav_can_manage_feedback': authenticated and user_can_manage_feedback(user.pk),
         'nav_can_hard_delete': authenticated and user_can_hard_delete(user.pk),
