@@ -10,6 +10,7 @@ from employees.services import (
     get_or_create_employee,
     record_removal_vote,
     rename_employee,
+    toggle_removal_vote,
 )
 
 User = get_user_model()
@@ -64,6 +65,57 @@ class EmployeeServiceTests(TestCase):
         self.assertEqual(voter2.full_name, 'Голос Два Дваова')
 
     @override_settings(EMPLOYEE_REMOVAL_VOTES=2)
+    def test_toggle_retract_before_delete(self):
+        target = get_or_create_employee(self.account, 'Цель Тоггл Тоггловна')
+        voter = get_or_create_employee(self.account, 'Тоггл Тогглович Тогглов')
+
+        state, count = toggle_removal_vote(target, voter)
+        self.assertEqual(state, 'voted')
+        self.assertEqual(count, 1)
+
+        state, count = toggle_removal_vote(target, voter)
+        self.assertEqual(state, 'retracted')
+        self.assertEqual(count, 0)
+        target.refresh_from_db()
+        self.assertFalse(target.is_deleted)
+        self.assertEqual(target.removal_votes.count(), 0)
+
+    @override_settings(EMPLOYEE_REMOVAL_VOTES=2)
+    def test_toggle_retract_after_delete_revives_with_other_vote(self):
+        target = get_or_create_employee(self.account, 'Удалённый Тоггл Удал')
+        voter = get_or_create_employee(self.account, 'Снимающий Снятие Снимавич')
+
+        state, _ = toggle_removal_vote(target, target)  # голос за себя
+        self.assertEqual(state, 'voted')
+        state, count = toggle_removal_vote(target, voter)
+        self.assertEqual(state, 'removed')
+        self.assertEqual(count, 2)
+        target.refresh_from_db()
+        self.assertTrue(target.is_deleted)
+
+        # Снимаю свой голос — сотрудник возвращается, чужой голос остаётся (1/2).
+        state, count = toggle_removal_vote(target, voter)
+        self.assertEqual(state, 'revived')
+        self.assertEqual(count, 1)
+        target.refresh_from_db()
+        self.assertFalse(target.is_deleted)
+        self.assertEqual(target.removal_votes.count(), 1)
+        self.assertEqual(target.removal_votes.get().voter_id, target.pk)
+
+    @override_settings(EMPLOYEE_REMOVAL_VOTES=2)
+    def test_toggle_new_vote_on_deleted_rejected(self):
+        target = get_or_create_employee(self.account, 'Заблокированный Заб Забович')
+        voter1 = get_or_create_employee(self.account, 'Первый Голос Голосович')
+        voter2 = get_or_create_employee(self.account, 'Второй Голос Голосович')
+        toggle_removal_vote(target, voter1)
+        toggle_removal_vote(target, voter2)
+        target.refresh_from_db()
+        self.assertTrue(target.is_deleted)
+        third = get_or_create_employee(self.account, 'Третий Голос Голосович')
+        with self.assertRaises(ValueError):
+            toggle_removal_vote(target, third)
+
+    @override_settings(EMPLOYEE_REMOVAL_VOTES=2)
     def test_revive_by_name_clears_votes(self):
         target = get_or_create_employee(self.account, 'Возвращаемый Возврат Возвратович')
         voter = get_or_create_employee(self.account, 'Голос Три Триова')
@@ -111,3 +163,21 @@ class EmployeeViewTests(TestCase):
         self.assertEqual(target.removal_votes.count(), 1)
         target.refresh_from_db()
         self.assertFalse(target.is_deleted)
+
+        # Повторный клик снимает мой голос.
+        response = self.client.post(
+            '/employees/all/',
+            {'action': 'vote_remove', 'employee_id': target.pk},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(target.removal_votes.count(), 0)
+        target.refresh_from_db()
+        self.assertFalse(target.is_deleted)
+
+    def test_account_menu_who_link_and_flyout_markup(self):
+        response = self.client.get('/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'account-who-link')
+        self.assertContains(response, '/employees/')
+        self.assertContains(response, 'account-flyout')
+        self.assertContains(response, 'Сотрудники')

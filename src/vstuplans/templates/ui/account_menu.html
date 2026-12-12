@@ -14,29 +14,33 @@
             <span class="account-userstack">
                 <span class="account-user">{{ user.get_full_name|default:user.username }}</span>
                 {% if user_role_label %}<span class="account-role">{{ user_role_label }}</span>{% endif %}
-                <span class="account-role">Кто вы? — представьтесь</span>
+                <a class="account-who-link" href="{% url 'employees:who' %}?next={{ request.path|urlencode }}">Кто вы? — представьтесь</a>
             </span>
             {% endif %}
         </summary>
         <div class="account-panel">
             <details class="account-submenu">
                 <summary>Сотрудники</summary>
-                <div class="account-subpanel">
-                    {% for emp in menu_employees %}
-                    <form method="post" action="{% url 'employees:list' %}" class="inline-form">
-                        {% csrf_token %}
-                        <input type="hidden" name="action" value="select">
-                        <input type="hidden" name="employee_id" value="{{ emp.id }}">
-                        <input type="hidden" name="next" value="{{ request.path }}">
-                        <button type="submit" class="link-button{% if current_employee and emp.id == current_employee.id %} is-current-employee{% endif %}">
-                            {{ emp.full_name }}{% if current_employee and emp.id == current_employee.id %} — это вы{% endif %}
-                        </button>
-                    </form>
-                    {% empty %}
-                    <span class="hint-text">Пока никто не представился</span>
-                    {% endfor %}
-                    <a href="{% url 'employees:who' %}?next={{ request.path|urlencode }}">Меня ещё нет в списке…</a>
-                    <a href="{% url 'employees:list' %}">Все сотрудники</a>
+                <div class="account-flyout">
+                    <div class="account-flyout-list">
+                        {% for emp in menu_employees %}
+                        <form method="post" action="{% url 'employees:list' %}" class="inline-form">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="select">
+                            <input type="hidden" name="employee_id" value="{{ emp.id }}">
+                            <input type="hidden" name="next" value="{{ request.path }}">
+                            <button type="submit" class="link-button{% if current_employee and emp.id == current_employee.id %} is-current-employee{% endif %}" title="{{ emp.full_name }}">
+                                {{ emp.full_name }}{% if current_employee and emp.id == current_employee.id %} — это вы{% endif %}
+                            </button>
+                        </form>
+                        {% empty %}
+                        <span class="hint-text">Пока никто не представился</span>
+                        {% endfor %}
+                    </div>
+                    <div class="account-flyout-footer">
+                        <a href="{% url 'employees:who' %}?next={{ request.path|urlencode }}">Меня ещё нет в списке…</a>
+                        <a href="{% url 'employees:list' %}">Все сотрудники</a>
+                    </div>
                 </div>
             </details>
             <a href="{% url 'notifications:list' %}">Уведомления{% if unread_notifications %} ({{ unread_notifications }}){% endif %}</a>
@@ -59,3 +63,30 @@
     <a class="btn btn-primary btn-sm" href="{% url 'accounts:login' %}">Войти</a>
     {% endif %}
 </div>
+<script>
+(function () {
+  function closeMenus() {
+    var menu = document.querySelector('.account-menu');
+    if (!menu) return;
+    var dropdown = menu.querySelector('.account-dropdown');
+    var submenu = menu.querySelector('.account-submenu');
+    if (dropdown) dropdown.removeAttribute('open');
+    if (submenu) submenu.removeAttribute('open');
+  }
+  document.addEventListener('click', function (event) {
+    var menu = document.querySelector('.account-menu');
+    if (!menu) return;
+    if (!event.target.closest('.account-menu')) {
+      closeMenus();
+      return;
+    }
+    var submenu = menu.querySelector('.account-submenu');
+    if (submenu && !event.target.closest('.account-submenu')) {
+      submenu.removeAttribute('open');
+    }
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') closeMenus();
+  });
+})();
+</script>

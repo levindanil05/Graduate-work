@@ -91,23 +91,108 @@ body {
   text-align: left;
 }
 
+.account-who-link {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.account-who-link:hover {
+  text-decoration: underline;
+}
+
+/* Классический вертикальный dropdown: стрелка меняется по [open]. */
+.account-dropdown > summary::after {
+  content: "▾";
+  display: inline-block;
+  margin-left: 0.35rem;
+  font-size: 0.8em;
+  color: var(--color-muted);
+  transition: transform 0.15s;
+}
+
+.account-dropdown[open] > summary::after {
+  transform: rotate(180deg);
+}
+
+/* Боковое подменю «Сотрудники»: фиксированная стрелка влево слева от подписи,
+   направление не меняется при раскрытии — меняется только фон пункта. */
+.account-submenu {
+  position: relative;
+}
+
 .account-submenu > summary {
   cursor: pointer;
   list-style: none;
   font-weight: 600;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius);
 }
 
-.account-subpanel {
+.account-submenu > summary::before {
+  content: "◂";
+  display: inline-block;
+  width: 1em;
+  margin-right: 0.35rem;
+  color: var(--color-muted);
+}
+
+.account-submenu[open] > summary {
+  background: #eef2f7;
+}
+
+/* Независимая всплывающая панель: основное меню не растягивается. */
+.account-flyout {
+  position: absolute;
+  right: calc(100% + var(--space-2));
+  top: 0;
+  min-width: 240px;
+  max-width: 320px;
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.account-flyout-list {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  margin-top: var(--space-2);
-  padding-left: var(--space-3);
-  border-left: 2px solid var(--color-border);
+  max-height: 320px;
+  overflow-y: auto;
 }
 
-.account-subpanel .is-current-employee {
+.account-flyout .link-button {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-flyout-list .is-current-employee {
   font-weight: 700;
+}
+
+.account-flyout-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-2);
+}
+
+@media (max-width: 480px) {
+  .account-flyout {
+    right: 0;
+    top: calc(100% + var(--space-2));
+  }
 }
 
 .account-dropdown summary {

@@ -475,6 +475,10 @@ a.stat-tile--link:focus-visible {
   opacity: 0.65;
 }
 
+.vote-active {
+  font-weight: 700;
+}
+
 .process-stage a.process-stage-label {
   color: inherit;
   text-decoration: none;

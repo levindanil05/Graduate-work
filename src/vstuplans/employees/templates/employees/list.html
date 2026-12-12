@@ -52,14 +52,20 @@
                 </form>
             </td>
             <td>
-                {% if not row.is_deleted %}
+                {% if not row.is_deleted or row.voted_by_current %}
                 <form method="post" class="inline-form">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="vote_remove">
                     <input type="hidden" name="employee_id" value="{{ emp.id }}">
+                    {% if row.voted_by_current %}
+                    <button type="submit" class="btn btn-primary btn-sm vote-active" title="Отменить мой голос за удаление" aria-label="Отменить мой голос за удаление: {{ emp.full_name }}">
+                        ✕ <span>{{ row.votes }}/{{ row.threshold }}</span>
+                    </button>
+                    {% else %}
                     <button type="submit" class="btn btn-ghost btn-sm" title="Голос за удаление из списка" aria-label="Голос за удаление: {{ emp.full_name }}">
                         ✕ <span class="hint-text">{{ row.votes }}/{{ row.threshold }}</span>
                     </button>
+                    {% endif %}
                 </form>
                 {% endif %}
             </td>
@@ -72,6 +78,6 @@
 </table>
 
 <p class="hint-text">
-    Удаление из списка требует {{ threshold }} голосов разных сотрудников. Удалённый сотрудник не исчезает из истории действий.
+    Удаление из списка требует {{ threshold }} голосов разных сотрудников. Повторный клик по крестику снимает ваш голос. Удалённый сотрудник не исчезает из истории действий.
 </p>
 {% endblock %}

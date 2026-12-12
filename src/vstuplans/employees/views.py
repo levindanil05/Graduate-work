@@ -15,8 +15,8 @@ from .services import (
     current_employee_for_request,
     get_or_create_employee,
     recent_employees,
-    record_removal_vote,
     removal_vote_threshold,
+    toggle_removal_vote,
     rename_employee,
     set_current_employee,
 )
@@ -37,17 +37,20 @@ def _employee_rows(account, current) -> list[dict]:
     threshold = removal_vote_threshold()
     rows = []
     employees = list(
-        Employee.objects.filter(account=account).order_by('full_name')
+        Employee.objects.filter(account=account)
+        .prefetch_related('removal_votes')
+        .order_by('full_name')
     )
     for emp in employees:
-        votes = emp.removal_votes.count()
+        voter_ids = {vote.voter_id for vote in emp.removal_votes.all()}
         rows.append(
             {
                 'employee': emp,
-                'votes': votes,
+                'votes': len(voter_ids),
                 'threshold': threshold,
                 'is_current': current is not None and emp.pk == current.pk,
                 'is_deleted': emp.is_deleted,
+                'voted_by_current': current is not None and current.pk in voter_ids,
             }
         )
     return rows
@@ -127,13 +130,24 @@ def employee_list_view(request: HttpRequest) -> HttpResponse:
             if current is None:
                 return redirect(f"{_who_url()}?next={request.path}")
             try:
-                removed, count = record_removal_vote(employee, current)
+                state, count = toggle_removal_vote(employee, current)
             except ValueError as exc:
                 messages.error(request, str(exc))
                 return redirect('employees:list')
             threshold = removal_vote_threshold()
-            if removed:
+            if state == 'removed':
                 messages.success(request, _('Employee removed from the list.'))
+            elif state == 'revived':
+                messages.success(
+                    request,
+                    _(
+                        'Employee restored to the list. '
+                        'Removal votes: %(count)s of %(threshold)s.'
+                    )
+                    % {'count': count, 'threshold': threshold},
+                )
+            elif state == 'retracted':
+                messages.success(request, _('Your removal vote has been withdrawn.'))
             else:
                 messages.warning(
                     request,

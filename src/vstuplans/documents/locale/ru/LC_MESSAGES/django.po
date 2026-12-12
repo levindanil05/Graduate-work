@@ -507,3 +507,9 @@ msgstr "Сотрудник снова в списке."
 
 msgid "Unknown action."
 msgstr "Неизвестное действие."
+
+msgid "Employee restored to the list. Removal votes: %(count)s of %(threshold)s."
+msgstr "Сотрудник возвращён в список. Голосов за удаление: %(count)s из %(threshold)s."
+
+msgid "Your removal vote has been withdrawn."
+msgstr "Ваш голос за удаление снят."

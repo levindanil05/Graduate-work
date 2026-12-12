@@ -92,7 +92,7 @@ def rename_employee(employee: Employee, new_full_name: str) -> Employee:
 
 @transaction.atomic
 def record_removal_vote(employee: Employee, voter: Employee) -> tuple[bool, int]:
-    """Засчитать голос; вернуть (удалён, число голосов)."""
+    """Засчитать голос; вернуть (удалён, число голосов). Повторный голос того же сотрудника игнорируется."""
     if voter is None or voter.is_deleted:
         raise ValueError('Сначала представьтесь, чтобы голосовать.')
     if employee.is_deleted:
@@ -104,6 +104,38 @@ def record_removal_vote(employee: Employee, voter: Employee) -> tuple[bool, int]
         employee.save(update_fields=['deleted_at'])
         return True, count
     return False, count
+
+
+@transaction.atomic
+def toggle_removal_vote(employee: Employee, voter: Employee) -> tuple[str, int]:
+    """Переключить голос: повторный клик снимает мой голос.
+
+    Возвращает (состояние, число голосов): состояние — одно из
+    ``'voted'`` (голос засчитан, порог не достигнут), ``'removed'``
+    (сотрудник удалён), ``'retracted'`` (мой голос снят),
+    ``'revived'`` (мой голос снят, и сотрудник возвращён в список —
+    голосов стало меньше порога, чужие голоса сохранены).
+    """
+    if voter is None or voter.is_deleted:
+        raise ValueError('Сначала представьтесь, чтобы голосовать.')
+    existing = EmployeeRemovalVote.objects.filter(employee=employee, voter=voter).first()
+    if existing is not None:
+        existing.delete()
+        count = employee.removal_votes.count()
+        if employee.is_deleted and count < removal_vote_threshold():
+            employee.deleted_at = None
+            employee.save(update_fields=['deleted_at'])
+            return 'revived', count
+        return 'retracted', count
+    if employee.is_deleted:
+        raise ValueError('Сотрудник уже удалён из списка.')
+    EmployeeRemovalVote.objects.create(employee=employee, voter=voter)
+    count = employee.removal_votes.count()
+    if count >= removal_vote_threshold():
+        employee.deleted_at = timezone.now()
+        employee.save(update_fields=['deleted_at'])
+        return 'removed', count
+    return 'voted', count
 
 
 def current_employee_for_request(request) -> Employee | None:
