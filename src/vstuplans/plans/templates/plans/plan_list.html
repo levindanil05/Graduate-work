@@ -74,8 +74,8 @@
             <tr>
                 <th><span class="sr-only">Выбор</span></th>
                 <th>Файл</th>
-                <th>Код</th>
                 <th>Направление</th>
+                <th>Профиль</th>
                 <th>Статус</th>
                 <th>Обновлён</th>
                 <th></th>
@@ -86,9 +86,9 @@
             {% with v=row.record %}
             <tr>
                 <td><input type="checkbox" name="version_ids" value="{{ v.pk }}"></td>
-                <td>{{ v.source_filename }}</td>
-                <td>{{ v.direction_code }}</td>
-                <td>{{ v.direction }}</td>
+                <td><a href="{% url 'plans:document_detail' v.document_id %}">{{ v.source_filename }}</a></td>
+                <td>{{ v.direction|default:"—" }}</td>
+                <td>{{ v.profile|default:"—" }}</td>
                 <td>{% include "ui/status_badge.html" with status=v.status label=v.get_status_display %}</td>
                 <td>{{ v.updated_at|date:"d.m.Y H:i" }}</td>
                 <td><a href="{% url 'plans:document_detail' v.document_id %}">Открыть</a></td>

@@ -1,1 +1,1 @@
-<span class="status-badge status-{{ status|default:'default'|slugify }}">{{ label }}</span>
+<span class="status-badge status-{{ status|default:'default'|slugify }}"{% if status == 'new' %} title="Черновик: проверке не подлежит, пока не отправлен на проверку"{% endif %}>{{ label }}</span>

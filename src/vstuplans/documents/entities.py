@@ -88,6 +88,8 @@ class DocumentVersion:
     storage_key: str = ""
     content_hash: str = ""  # xxhash preferred.
     created_by_user_id: int | None = None
+    created_by_employee_id: int | None = None
+    original_filename: str = ""
     # Comment about what was changed in this version.
     change_comment: str = ""
     extracted_metadata: dict[str, Any] = field(default_factory=dict)
@@ -109,6 +111,7 @@ class WorkflowTransition:
     # Human explanation of why transition was performed.
     action_comment: str = ""
     actor_user_id: int | None = None
+    actor_employee_id: int | None = None
     created_at: datetime = field(default_factory=datetime.now)
 
 
@@ -127,6 +130,7 @@ class DiscussionMessage:
     id: UUID = field(default_factory=uuid4)
     thread_id: UUID = field(default_factory=uuid4)
     author_user_id: int | None = None
+    author_employee_id: int | None = None
     after_message_id: UUID | None = None
     replies_to_message_id: UUID | None = None
     message: str = ""

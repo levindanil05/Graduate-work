@@ -52,6 +52,8 @@ def _to_domain_version(record: orm.DocumentVersion) -> DocumentVersion:
         storage_key=record.storage_key,
         content_hash=record.content_hash,
         created_by_user_id=record.created_by_user_id,
+        created_by_employee_id=record.created_by_employee_id,
+        original_filename=record.original_filename or '',
         change_comment=record.change_comment,
         extracted_metadata=dict(record.extracted_metadata or {}),
         error_messages=tuple(record.error_messages or []),
@@ -117,6 +119,8 @@ class DjangoVersionRepository:
                 'storage_key': version.storage_key,
                 'content_hash': version.content_hash,
                 'created_by_user_id': version.created_by_user_id,
+                'created_by_employee_id': version.created_by_employee_id,
+                'original_filename': version.original_filename or '',
                 'change_comment': version.change_comment,
                 'extracted_metadata': version.extracted_metadata,
                 'error_messages': list(version.error_messages),
@@ -173,6 +177,7 @@ class DjangoWorkflowRepository:
                 'action': transition.action.value,
                 'action_comment': transition.action_comment,
                 'actor_id': transition.actor_user_id,
+                'actor_employee_id': transition.actor_employee_id,
             },
         )
         return transition
@@ -188,6 +193,7 @@ class DjangoWorkflowRepository:
                 action=WorkflowAction(record.action),
                 action_comment=record.action_comment,
                 actor_user_id=record.actor_id,
+                actor_employee_id=record.actor_employee_id,
                 created_at=record.created_at,
             )
             for record in qs
@@ -210,6 +216,7 @@ class DjangoDiscussionRepository:
             defaults={
                 'thread_id': message.thread_id,
                 'author_id': message.author_user_id,
+                'author_employee_id': message.author_employee_id,
                 'after_message_id': message.after_message_id,
                 'replies_to_message_id': message.replies_to_message_id,
                 'message': message.message,
@@ -224,6 +231,7 @@ class DjangoDiscussionRepository:
                 id=record.id,
                 thread_id=record.thread_id,
                 author_user_id=record.author_id,
+                author_employee_id=record.author_employee_id,
                 after_message_id=record.after_message_id,
                 replies_to_message_id=record.replies_to_message_id,
                 message=record.message,

@@ -149,6 +149,10 @@ def upload_plx(request):
         preset_document = get_object_or_404(Document, pk=preset_document_id)
 
     if request.method == 'POST':
+        from employees.services import resolve_acting_employee
+
+        acting_employee = resolve_acting_employee(request)
+        acting_employee_id = acting_employee.pk if acting_employee else None
         confirm_id = request.POST.get('confirm_document_id', '').strip()
         force_new = request.POST.get('force_new') == 'on'
         force_new_from_pending = request.POST.get('force_new_from_pending') == '1'
@@ -168,6 +172,8 @@ def upload_plx(request):
                     storage_key=pending_name or Path(pending_path).name,
                     user_id=request.user.id,
                     force_new=True,
+                    employee_id=acting_employee_id,
+                    original_filename=Path(pending_name or Path(pending_path).name).name,
                 )
                 messages.success(
                     request,
@@ -193,6 +199,8 @@ def upload_plx(request):
                     skip_filename_check=True,
                     link_source_as_alias=True,
                     name_policy=name_policy,
+                    employee_id=acting_employee_id,
+                    original_filename=Path(pending_name or Path(pending_path).name).name,
                 )
                 messages.success(
                     request,
@@ -249,6 +257,8 @@ def upload_plx(request):
                     skip_filename_check=True,
                     link_source_as_alias=True,
                     name_policy=name_policy,
+                    employee_id=acting_employee_id,
+                    original_filename=Path(uploaded.name).name,
                 )
                 messages.success(
                     request,
@@ -271,6 +281,8 @@ def upload_plx(request):
                     storage_key=storage_key,
                     user_id=request.user.id,
                     force_new=True,
+                    employee_id=acting_employee_id,
+                    original_filename=Path(uploaded.name).name,
                 )
                 messages.success(
                     request,
@@ -288,6 +300,8 @@ def upload_plx(request):
                 document_type=DocumentType.PLX,
                 file_path=tmp_path,
                 source_filename=storage_key,
+                employee_id=acting_employee_id,
+                original_filename=Path(uploaded.name).name,
             )
             match_ctx = service.suggest_document_matches(upload_request)
             suggestions = match_ctx.suggestions
@@ -317,6 +331,8 @@ def upload_plx(request):
                 storage_key=storage_key,
                 user_id=request.user.id,
                 force_new=True,
+                employee_id=acting_employee_id,
+                original_filename=Path(uploaded.name).name,
             )
             messages.success(
                 request,

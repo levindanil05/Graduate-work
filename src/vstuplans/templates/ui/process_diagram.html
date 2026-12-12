@@ -5,7 +5,13 @@
     <ol class="process-stages">
         {% for stage in diagram.stages %}
         <li class="process-stage{% if stage.is_current %} is-current{% endif %}">
+            {% if stage.href %}
+            <a class="process-stage-label" href="{{ stage.href }}">{{ stage.label }}</a>
+            {% elif stage.disabled %}
+            <span class="process-stage-label is-disabled" aria-disabled="true" title="{{ stage.disabled_reason }}">{{ stage.label }}</span>
+            {% else %}
             <span class="process-stage-label">{{ stage.label }}</span>
+            {% endif %}
             {% if stage.is_current %}<span class="process-stage-you">Вы здесь</span>{% endif %}
         </li>
         {% if not forloop.last %}<li class="process-arrow" aria-hidden="true">→</li>{% endif %}
@@ -15,7 +21,14 @@
     <ul class="process-side">
         {% for stage in diagram.side_stages %}
         <li class="process-stage{% if stage.is_current %} is-current{% endif %}">
-            {{ stage.label }}{% if stage.is_current %} — сейчас{% endif %}
+            {% if stage.href %}
+            <a href="{{ stage.href }}">{{ stage.label }}</a>
+            {% elif stage.disabled %}
+            <span class="is-disabled" aria-disabled="true" title="{{ stage.disabled_reason }}">{{ stage.label }}</span>
+            {% else %}
+            {{ stage.label }}
+            {% endif %}
+            {% if stage.is_current %} — сейчас{% endif %}
         </li>
         {% endfor %}
     </ul>

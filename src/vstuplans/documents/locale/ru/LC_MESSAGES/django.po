@@ -421,3 +421,89 @@ msgstr "Перепривязка доступна только для слото
 
 msgid "Недостаточно прав, чтобы удалить зависимый документ «%(name)s»"
 msgstr "Недостаточно прав, чтобы удалить зависимый документ «%(name)s»"
+
+# plans/next_step.py — подсказка ближайшего действия
+msgid "You uploaded a new version of the study plan. Send it for review?"
+msgstr "Вы загрузили новую редакцию учебного плана. Отправить на проверку?"
+
+msgid "Send for review"
+msgstr "Отправить на проверку"
+
+msgid "Draft: the department has not sent it for review yet. It cannot be reviewed until it is sent for review."
+msgstr "Черновик: кафедра ещё не отправила его на проверку. Проверке не подлежит, пока редакция не будет отправлена на проверку."
+
+msgid "The plan is waiting for your review."
+msgstr "План ждёт вашей проверки."
+
+msgid "Wait for review by the academic office."
+msgstr "Ожидайте проверки учебным отделом."
+
+msgid "Edits are needed at the department, then send the plan for review again."
+msgstr "Нужна доработка на кафедре, затем повторная отправка на проверку."
+
+msgid "The department is addressing the remarks."
+msgstr "Кафедра дорабатывает замечания."
+
+msgid "The academic office has agreed the version. Approval happens when the printed form with the rector stamp is received."
+msgstr "Учебный отдел согласовал редакцию. Утверждение — когда получена печатная форма с печатью ректора."
+
+msgid "Approve"
+msgstr "Утвердить"
+
+msgid "The academic office has agreed the version."
+msgstr "Учебный отдел согласовал редакцию."
+
+msgid "Approval is pending."
+msgstr "Ожидается утверждение."
+
+msgid "The printed form with the rector stamp has been received. This version is sent to backup storage, and the previous approved version goes to the archive."
+msgstr "Получена печатная форма с печатью ректора. Эта редакция отгружается в резервное облако, а прежняя утверждённая редакция уходит в архив."
+
+msgid "The version is in the archive — kept in history."
+msgstr "Редакция в архиве — сохранена в истории."
+
+msgid "The file could not be read. Upload a corrected file or move it to trash."
+msgstr "Файл не удалось прочитать. Загрузите исправленный файл или отправьте в корзину."
+
+msgid "The file could not be read."
+msgstr "Файл не удалось прочитать."
+
+msgid "The document is in trash. It can be restored or deleted permanently (administrator)."
+msgstr "Документ в корзине. Его можно восстановить или окончательно удалить (администратор)."
+
+msgid "An action is available for this document."
+msgstr "Для этого документа доступно действие."
+
+msgid "Wait for the next step."
+msgstr "Ожидайте следующего шага."
+
+msgid "Transition to this status is currently unavailable"
+msgstr "Переход в этот статус сейчас недоступен"
+
+# employees — представление сотрудника подразделения
+msgid "You are signed in as %(name)s"
+msgstr "Вы представились как %(name)s"
+
+msgid "Choose yourself from the list or enter your full name."
+msgstr "Выберите себя из списка или введите своё ФИО."
+
+msgid "Employee is not specified."
+msgstr "Сотрудник не указан."
+
+msgid "This employee was removed from the list."
+msgstr "Этот сотрудник удалён из списка."
+
+msgid "Employee name updated."
+msgstr "ФИО сотрудника обновлено."
+
+msgid "Removal vote counted: %(count)s of %(threshold)s."
+msgstr "Голос за удаление засчитан: %(count)s из %(threshold)s."
+
+msgid "Employee removed from the list."
+msgstr "Сотрудник удалён из списка."
+
+msgid "Employee restored in the list."
+msgstr "Сотрудник снова в списке."
+
+msgid "Unknown action."
+msgstr "Неизвестное действие."

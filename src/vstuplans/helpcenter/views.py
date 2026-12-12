@@ -47,11 +47,43 @@ def process_diagram_context(
     *,
     current_status: str | VersionStatus | None = None,
     include_transitions: bool = True,
+    transition_targets: dict | None = None,
 ) -> dict:
     """Данные схемы процесса; current_status подсвечивает «Вы здесь».
 
     include_transitions=False — только этапы и подсказка (карточка документа).
+    transition_targets: словарь «код статуса -> ссылка» допустимых переходов
+    для текущего пользователя. None — статичная схема (справка); пустой
+    словарь — карточка документа без доступных переходов (все этапы,
+    кроме текущего, заблокированы).
     """
+    from django.utils.translation import gettext as _
+
+    targets: dict[str, str] | None = None
+    if transition_targets is not None:
+        targets = {
+            (k.value if isinstance(k, VersionStatus) else str(k)): str(v)
+            for k, v in transition_targets.items()
+        }
+
+    def _stage(status: VersionStatus) -> dict:
+        is_current = current == status
+        stage = {
+            'status': status.value,
+            'label': target_status_label(status),
+            'is_current': is_current,
+            'href': '',
+            'disabled': False,
+            'disabled_reason': '',
+        }
+        if targets is not None and not is_current:
+            href = targets.get(status.value, '')
+            if href:
+                stage['href'] = href
+            else:
+                stage['disabled'] = True
+                stage['disabled_reason'] = _('Transition to this status is currently unavailable')
+        return stage
     current = None
     if current_status is not None:
         current = (
@@ -59,24 +91,10 @@ def process_diagram_context(
             if isinstance(current_status, VersionStatus)
             else VersionStatus(str(current_status))
         )
-    stages = []
-    for status in MAIN_FLOW_STATUSES:
-        stages.append(
-            {
-                'status': status.value,
-                'label': target_status_label(status),
-                'is_current': current == status,
-            }
-        )
-    side_stages = []
-    for status in (VersionStatus.INVALID, VersionStatus.TRASHED):
-        side_stages.append(
-            {
-                'status': status.value,
-                'label': target_status_label(status),
-                'is_current': current == status,
-            }
-        )
+    stages = [_stage(status) for status in MAIN_FLOW_STATUSES]
+    side_stages = [
+        _stage(status) for status in (VersionStatus.INVALID, VersionStatus.TRASHED)
+    ]
     next_hint = ''
     if current == VersionStatus.NEW:
         next_hint = 'Следующий шаг: отправить план на проверку в учебный отдел.'

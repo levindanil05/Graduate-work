@@ -77,6 +77,9 @@ def upload_companion_version(request: HttpRequest, document_id: UUID) -> HttpRes
                 tmp.write(chunk)
             tmp_path = Path(tmp.name)
 
+        from employees.services import resolve_acting_employee
+
+        acting = resolve_acting_employee(request)
         service = build_document_service()
         try:
             service.upload_new_version(
@@ -89,6 +92,8 @@ def upload_companion_version(request: HttpRequest, document_id: UUID) -> HttpRes
                     change_comment=request.POST.get('change_comment', ''),
                     skip_filename_check=True,
                     link_source_as_alias=True,
+                    employee_id=acting.pk if acting else None,
+                    original_filename=Path(uploaded.name or 'file').name,
                 ),
             )
             messages.success(request, 'Новая редакция загружена.')
@@ -166,6 +171,9 @@ def upload_companion(request: HttpRequest, document_id: UUID) -> HttpResponse:
                 tmp.write(chunk)
             tmp_path = Path(tmp.name)
 
+        from employees.services import resolve_acting_employee
+
+        acting = resolve_acting_employee(request)
         service = build_document_service()
         try:
             result = service.upload_new_document(
@@ -175,6 +183,8 @@ def upload_companion(request: HttpRequest, document_id: UUID) -> HttpResponse:
                     file_path=tmp_path,
                     source_filename=(uploaded.name or 'file').replace('\\', '/'),
                     change_comment=request.POST.get('change_comment', ''),
+                    employee_id=acting.pk if acting else None,
+                    original_filename=Path(uploaded.name or 'file').name,
                 )
             )
             companion = Document.objects.get(pk=result.document_id)
@@ -325,12 +335,16 @@ def document_type_list(request: HttpRequest, type_code: str) -> HttpResponse:
                         if current and current.status != 'trashed':
                             from documents.entities import VersionStatus as DomStatus
 
+                            from employees.services import current_employee_for_request
+
+                            acting = current_employee_for_request(request)
                             service.transition_version_status(
                                 version_id=current.id,
                                 actor_user_id=request.user.pk,
                                 target_status=DomStatus.TRASHED,
                                 action_comment='Перед удалением сироты',
                                 allow_without_comment=True,
+                                actor_employee_id=acting.pk if acting else None,
                             )
                         service.hard_delete_document(
                             document_id=doc.id,

@@ -38,6 +38,7 @@
             <label for="change_comment">Комментарий к редакции</label><br>
             <textarea name="change_comment" id="change_comment" rows="2" style="width:100%"></textarea>
         </p>
+        {% include "ui/who_confirm.html" %}
         <button type="submit" class="btn btn-primary">Загрузить</button>
         <a class="btn btn-muted" href="{% url 'plans:document_detail' primary.id %}">Отмена</a>
     </form>

@@ -73,7 +73,7 @@ def build_plx_lifecycle_profile() -> LifecycleProfile:
     from accounts.roles import ROLE_WORKFLOW_ACTIONS, Role
 
     statuses = (
-        LifecycleStatus(VersionStatus.NEW.value, 'Новый'),
+        LifecycleStatus(VersionStatus.NEW.value, 'Новый (черновик)'),
         LifecycleStatus(VersionStatus.ON_REVIEW.value, 'На проверке'),
         LifecycleStatus(VersionStatus.NEEDS_FIX.value, 'Требует доработки'),
         LifecycleStatus(VersionStatus.AGREED.value, 'Согласован УО'),

@@ -9,6 +9,7 @@ urlpatterns = [
     path(settings.ADMIN_URL_PATH, admin.site.urls),
     path('healthz', healthz, name='healthz'),
     path('accounts/', include('accounts.urls')),
+    path('employees/', include('employees.urls')),
     path('feedback/', include('feedback.urls')),
     path('notifications/', include('notifications.urls')),
     path('help/', include('helpcenter.urls')),

@@ -54,7 +54,7 @@ def _workflow_history(document: Document):
     version_ids = document.versions.values_list('id', flat=True)
     return (
         WorkflowTransition.objects.filter(document_version_id__in=version_ids)
-        .select_related('document_version')
+        .select_related('document_version', 'actor_employee', 'actor_employee__account')
         .order_by('-created_at')
     )
 
@@ -66,7 +66,7 @@ def _discussion_messages(version: DocumentVersion | None):
         thread = DiscussionThread.objects.get(document_version=version)
     except DiscussionThread.DoesNotExist:
         return []
-    return thread.messages.order_by('created_at')
+    return thread.messages.select_related('author_employee', 'author_employee__account').order_by('created_at')
 
 
 def _naming_form_fields(values: dict[str, str]):
@@ -214,11 +214,15 @@ def document_detail(request: HttpRequest, document_id: UUID) -> HttpResponse:
                 open_name_editor = True
 
         if action == 'discussion' and current:
+            from employees.services import resolve_acting_employee
+
+            acting = resolve_acting_employee(request)
             try:
                 service.add_discussion_message(
                     version_id=current.id,
                     author_user_id=request.user.id,
                     message=request.POST.get('message', ''),
+                    author_employee_id=acting.pk if acting else None,
                 )
                 messages.success(request, _('Discussion message added'))
             except DomainValidationError as exc:
@@ -308,7 +312,9 @@ def document_detail(request: HttpRequest, document_id: UUID) -> HttpResponse:
         )
 
     version_rows = []
-    for version in document.versions.order_by('-version_number'):
+    for version in document.versions.select_related(
+        'created_by_employee', 'created_by_employee__account'
+    ).order_by('-version_number'):
         href = direct_download_urls.get(str(version.id)) or reverse(
             'plans:download_version',
             args=[document.id, version.id],
@@ -317,9 +323,18 @@ def document_detail(request: HttpRequest, document_id: UUID) -> HttpResponse:
 
     from plans.companion_views import companion_slots_context
     from documents.relations import current_relation_for_companion
+    from accounts.permissions import user_roles
+    from plans.next_step import next_step_hint
 
     companion_slots = companion_slots_context(document, request.user.pk)
     related_to = current_relation_for_companion(document)
+    next_step = next_step_hint(
+        current.status if current else None,
+        [rule for rule, _label in transition_choices],
+        user_roles(request.user.pk) if request.user.is_authenticated else frozenset(),
+        document_type=document.document_type,
+        document_id=document.id,
+    )
 
     return render(
         request,
@@ -348,9 +363,19 @@ def document_detail(request: HttpRequest, document_id: UUID) -> HttpResponse:
             'companion_slots': companion_slots,
             'related_to': related_to,
             'workflow_participants': describe_participants(document),
+            'next_step': next_step,
             'process_diagram': process_diagram_context(
                 current_status=current.status if current else None,
                 include_transitions=False,
+                transition_targets={
+                    rule.to_status.value: (
+                        reverse('plans:transition_status', args=[document.id])
+                        + f'?target={rule.to_status.value}'
+                    )
+                    for rule, _label in transition_choices
+                }
+                if current is not None
+                else None,
             ),
         },
     )
@@ -388,6 +413,9 @@ def transition_status(request: HttpRequest, document_id: UUID) -> HttpResponse:
         allow_without = request.POST.get('allow_without_comment') == 'on'
 
         try:
+            from employees.services import resolve_acting_employee
+
+            acting = resolve_acting_employee(request)
             service = build_document_service()
             service.transition_version_status(
                 version_id=current.id,
@@ -395,6 +423,7 @@ def transition_status(request: HttpRequest, document_id: UUID) -> HttpResponse:
                 target_status=VersionStatus(target),
                 action_comment=comment,
                 allow_without_comment=allow_without,
+                actor_employee_id=acting.pk if acting else None,
             )
             messages.success(
                 request,

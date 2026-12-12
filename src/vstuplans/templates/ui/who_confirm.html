@@ -1,0 +1,23 @@
+{% if user.is_authenticated and not user.is_superuser %}
+<div class="who-confirm">
+    <p><strong>Кто выполняет это действие?</strong></p>
+    <p class="hint-text">
+        Действие запишется не только от имени учётки подразделения
+        ({{ current_account_label }}), но и от вашего имени.
+    </p>
+    <p>
+        <label for="id_acting_employee_id">Сотрудник</label>
+        <select id="id_acting_employee_id" name="acting_employee_id">
+            <option value="" {% if not current_employee %}selected{% endif %}>— выберите себя —</option>
+            {% for emp in menu_employees %}
+            <option value="{{ emp.id }}" {% if current_employee and emp.id == current_employee.id %}selected{% endif %}>{{ emp.full_name }}</option>
+            {% endfor %}
+        </select>
+    </p>
+    <p>
+        <label for="id_acting_employee_name">Новый сотрудник (ФИО)</label>
+        <input type="text" id="id_acting_employee_name" name="acting_employee_name"
+               placeholder="Феоктистов Владилен Никонорович" autocomplete="name">
+    </p>
+</div>
+{% endif %}

@@ -60,6 +60,10 @@ class UploadRequest:
     link_source_as_alias: bool = False
     # При привязке к существующему плану: keep_plan | use_upload | from_metadata.
     name_policy: str = NAME_POLICY_KEEP_PLAN
+    # Конкретный сотрудник учётки подразделения, загрузивший файл.
+    employee_id: int | None = None
+    # Исходное имя файла, как его выбрал пользователь (до каноникализации).
+    original_filename: str = ""
 
 
 @dataclass
@@ -318,6 +322,10 @@ class DocumentApplicationService:
                 storage_key=storage_key,
                 content_hash=file_hash,
                 created_by_user_id=request.user_id,
+                created_by_employee_id=request.employee_id,
+                original_filename=(
+                    request.original_filename or Path(request.source_filename).name
+                ),
                 change_comment=request.change_comment,
                 extracted_metadata=metadata,
                 error_messages=parse_errors,
@@ -601,6 +609,7 @@ class DocumentApplicationService:
         target_status: VersionStatus,
         action_comment: str,
         allow_without_comment: bool,
+        actor_employee_id: int | None = None,
     ) -> DocumentVersion:
         from .workflow_ui import target_status_label
 
@@ -644,6 +653,7 @@ class DocumentApplicationService:
                         previous_approved,
                         actor_user_id=actor_user_id,
                         action_comment=_('Superseded by a new approved version'),
+                        actor_employee_id=actor_employee_id,
                     )
                     previous_approved_id = previous_approved.id
 
@@ -654,6 +664,7 @@ class DocumentApplicationService:
                 action=rule.action,
                 action_comment=normalized_comment,
                 actor_user_id=actor_user_id,
+                actor_employee_id=actor_employee_id,
                 created_at=datetime.now(),
             )
             self.workflow.save_transition(transition)
@@ -667,6 +678,16 @@ class DocumentApplicationService:
                 from django.contrib.auth import get_user_model
 
                 actor = get_user_model().objects.filter(pk=actor_user_id).first()
+                employee_meta: dict[str, object] = {}
+                if actor_employee_id:
+                    from employees.models import Employee
+
+                    emp = Employee.objects.filter(pk=actor_employee_id).first()
+                    if emp is not None:
+                        employee_meta = {
+                            'employee_id': emp.pk,
+                            'employee_name': emp.full_name,
+                        }
                 log_action(
                     action=f'workflow_{rule.action.value}',
                     actor=actor,
@@ -676,6 +697,7 @@ class DocumentApplicationService:
                         'from': str(transition.from_status),
                         'to': str(target_status),
                         'document_id': str(document.id),
+                        **employee_meta,
                     },
                 )
             except Exception:  # noqa: BLE001
@@ -692,6 +714,7 @@ class DocumentApplicationService:
                 version_id=saved_version.id,
                 actor_user_id=actor_user_id,
                 comment=normalized_comment,
+                actor_employee_id=actor_employee_id,
             )
             transition_id = transition.id
             document_id = document.id
@@ -739,6 +762,8 @@ class DocumentApplicationService:
         document_id: UUID | None = None,
         actor_user_id: int = SYNC_ACTOR_USER_ID,
         change_comment: str = '',
+        actor_employee_id: int | None = None,
+        original_filename: str = '',
     ) -> UploadResult:
         """Trusted import from external storage (approved or archived, not draft)."""
         if trusted_status not in (VersionStatus.APPROVED, VersionStatus.ARCHIVED):
@@ -754,6 +779,8 @@ class DocumentApplicationService:
             change_comment=change_comment,
             skip_filename_check=True,
             link_source_as_alias=True,
+            employee_id=actor_employee_id,
+            original_filename=original_filename or Path(source_filename).name,
         )
 
         if document_id is None:
@@ -883,6 +910,7 @@ class DocumentApplicationService:
                     previous_approved,
                     actor_user_id=actor_user_id,
                     action_comment=_('Superseded by trusted external import'),
+                    actor_employee_id=request.employee_id,
                 )
 
         current_versions = self.versions.list_for_document(document.id)
@@ -909,6 +937,8 @@ class DocumentApplicationService:
             storage_key=storage_key,
             content_hash=file_hash,
             created_by_user_id=actor_user_id,
+            created_by_employee_id=request.employee_id,
+            original_filename=request.original_filename or Path(request.source_filename).name,
             change_comment=request.change_comment,
             extracted_metadata=metadata,
             error_messages=(),
@@ -924,6 +954,7 @@ class DocumentApplicationService:
             action=WorkflowAction.APPROVE if trusted_status == VersionStatus.APPROVED else WorkflowAction.ARCHIVE,
             action_comment=_('Trusted import from external storage'),
             actor_user_id=actor_user_id,
+            actor_employee_id=request.employee_id,
             created_at=datetime.now(),
         )
         self.workflow.save_transition(transition)
@@ -942,6 +973,7 @@ class DocumentApplicationService:
         *,
         actor_user_id: int,
         action_comment: str,
+        actor_employee_id: int | None = None,
     ) -> DocumentVersion:
         if version.status != VersionStatus.APPROVED:
             return version
@@ -952,6 +984,7 @@ class DocumentApplicationService:
             action=WorkflowAction.ARCHIVE,
             action_comment=action_comment,
             actor_user_id=actor_user_id,
+            actor_employee_id=actor_employee_id,
             created_at=datetime.now(),
         )
         self.workflow.save_transition(transition)
@@ -989,6 +1022,7 @@ class DocumentApplicationService:
         version_id: UUID,
         actor_user_id: int,
         comment: str,
+        actor_employee_id: int | None = None,
     ) -> None:
         from documents.models import FixRequest, FixRequestStatus
 
@@ -997,6 +1031,7 @@ class DocumentApplicationService:
                 document_id=document_id,
                 source_version_id=version_id,
                 requester_id=actor_user_id,
+                requester_employee_id=actor_employee_id,
                 comment=comment,
             )
         elif rule_action == WorkflowAction.RESUBMIT:
@@ -1005,6 +1040,7 @@ class DocumentApplicationService:
                 author_user_id=actor_user_id,
                 message=comment,
                 notify=False,
+                author_employee_id=actor_employee_id,
             )
             FixRequest.objects.filter(
                 source_version_id=version_id,
@@ -1023,6 +1059,7 @@ class DocumentApplicationService:
         author_user_id: int,
         message: str,
         notify: bool = True,
+        author_employee_id: int | None = None,
     ) -> DiscussionMessage:
         version = self.versions.get(version_id)
         if version is None:
@@ -1031,6 +1068,7 @@ class DocumentApplicationService:
         msg = DiscussionMessage(
             thread_id=thread.id,
             author_user_id=author_user_id,
+            author_employee_id=author_employee_id,
             message=message.strip(),
             created_at=datetime.now(),
         )
@@ -1153,6 +1191,7 @@ class DocumentApplicationService:
             action=WorkflowAction.MARK_INVALID,
             action_comment=_('Metadata extraction failed'),
             actor_user_id=version.created_by_user_id,
+            actor_employee_id=version.created_by_employee_id,
             created_at=datetime.now(),
         )
         self.workflow.save_transition(transition)

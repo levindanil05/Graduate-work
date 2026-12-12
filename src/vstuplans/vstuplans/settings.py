@@ -187,6 +187,7 @@ INSTALLED_APPS = [
     'documents',
     'external_sync',
     'accounts',
+    'employees',
     'plans',
     'feedback',
     'helpcenter',
@@ -201,6 +202,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'employees.middleware.EmployeeMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'accounts.middleware.LoginRateLimitMiddleware',
@@ -221,6 +223,7 @@ TEMPLATES = [
                 'accounts.context_processors.role_context',
                 'accounts.context_processors.branding_context',
                 'accounts.context_processors.nav_context',
+                'employees.context_processors.employee_context',
                 'notifications.context.notification_context',
             ],
         },
@@ -423,6 +426,8 @@ DOCUMENT_TYPES = [
 ]
 
 TRASH_RETENTION_DAYS = int(os.getenv('TRASH_RETENTION_DAYS', '30'))
+# Сколько разных сотрудников должны проголосовать за удаление коллеги из списка.
+EMPLOYEE_REMOVAL_VOTES = int(os.getenv('EMPLOYEE_REMOVAL_VOTES', '2'))
 DEFAULT_PAGE_SIZE = int(os.getenv('DEFAULT_PAGE_SIZE', '50'))
 SYNC_SCHEDULE_INTERVAL_SECONDS = int(os.getenv('SYNC_SCHEDULE_INTERVAL_SECONDS', '3600'))
 SYNC_WORKER_POLL_SECONDS = int(os.getenv('SYNC_WORKER_POLL_SECONDS', '30'))

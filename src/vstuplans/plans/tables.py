@@ -17,13 +17,14 @@ class ActionsColumn(tables.Column):
         return mark_safe(' | '.join(str(link) for link in links))
 
 
+class PlanNameColumn(tables.Column):
+    def render(self, value, record: DocumentVersion):
+        open_url = reverse('plans:document_detail', args=[record.document_id])
+        return format_html('<a href="{}">{}</a>', open_url, value or '')
+
+
 class PlxDocumentTable(tables.Table):
-    source_filename = tables.Column(verbose_name='Файл')
-    direction_code = tables.Column(
-        accessor='direction_code',
-        verbose_name='Код направления',
-        order_by='extracted_metadata__direction_code',
-    )
+    source_filename = PlanNameColumn(verbose_name='Файл')
     direction = tables.Column(
         accessor='direction',
         verbose_name='Направление',
@@ -66,7 +67,6 @@ class PlxDocumentTable(tables.Table):
         model = DocumentVersion
         fields = (
             'source_filename',
-            'direction_code',
             'direction',
             'profile',
             'faculty',

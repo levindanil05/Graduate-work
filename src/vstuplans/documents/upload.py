@@ -24,6 +24,8 @@ def ingest_plx_file(
     skip_filename_check: bool = False,
     link_source_as_alias: bool = False,
     name_policy: str = NAME_POLICY_KEEP_PLAN,
+    employee_id: int | None = None,
+    original_filename: str = '',
 ) -> UploadResult:
     """Upload PLX through domain service: matching, hash-dedup, parse → invalid."""
     service = build_document_service()
@@ -36,6 +38,8 @@ def ingest_plx_file(
         skip_filename_check=skip_filename_check,
         link_source_as_alias=link_source_as_alias or skip_filename_check,
         name_policy=policy,
+        employee_id=employee_id,
+        original_filename=original_filename or Path(storage_key).name,
     )
 
     if document_id is not None:
@@ -54,6 +58,8 @@ def ingest_plx_file(
                 skip_filename_check=exact[0].reason == 'canonical_exact',
                 link_source_as_alias=True,
                 name_policy=policy,
+                employee_id=employee_id,
+                original_filename=original_filename or Path(storage_key).name,
             )
             return service.upload_new_version(exact[0].document_id, link_request)
 

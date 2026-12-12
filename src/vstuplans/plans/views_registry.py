@@ -224,12 +224,16 @@ def bulk_registry_action(request: HttpRequest) -> HttpResponse:
             errors += 1
             continue
         try:
+            from employees.services import current_employee_for_request
+
+            acting = current_employee_for_request(request)
             service.transition_version_status(
                 version_id=version.pk,
                 actor_user_id=user_id,
                 target_status=target,
                 action_comment='',
                 allow_without_comment=True,
+                actor_employee_id=acting.pk if acting else None,
             )
             success += 1
         except Exception:

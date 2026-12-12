@@ -5,6 +5,17 @@ from django.db import models
 from documents.document_types import label_for, validate_document_type
 
 
+def _user_label(user_id: int | None) -> str:
+    if not user_id:
+        return ''
+    from django.contrib.auth import get_user_model
+
+    user = get_user_model().objects.filter(pk=user_id).first()
+    if user is None:
+        return ''
+    return user.get_full_name() or user.username
+
+
 class TimestampedModel(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, verbose_name='Создан')
     updated_at = models.DateTimeField(auto_now=True, verbose_name='Обновлён')
@@ -14,7 +25,7 @@ class TimestampedModel(models.Model):
 
 
 class VersionStatus(models.TextChoices):
-    NEW = 'new', 'Новый'
+    NEW = 'new', 'Новый (черновик)'
     ON_REVIEW = 'on_review', 'На проверке'
     NEEDS_FIX = 'needs_fix', 'Требует доработки'
     AGREED = 'agreed', 'Согласован УО'
@@ -97,6 +108,17 @@ class DocumentVersion(TimestampedModel):
     storage_key = models.CharField(max_length=500, verbose_name='Ключ хранения')
     content_hash = models.CharField(max_length=128, db_index=True, verbose_name='Хэш содержимого')
     created_by_user_id = models.IntegerField(null=True, blank=True, verbose_name='Автор')
+    created_by_employee = models.ForeignKey(
+        'employees.Employee',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='uploaded_versions',
+        verbose_name='Кто загрузил',
+    )
+    original_filename = models.CharField(
+        max_length=255, blank=True, default='', verbose_name='Исходное имя файла'
+    )
     change_comment = models.TextField(blank=True, default='', verbose_name='Комментарий к редакции')
     extracted_metadata = models.JSONField(default=dict, blank=True, verbose_name='Реквизиты')
     error_messages = models.JSONField(default=list, blank=True, verbose_name='Ошибки')
@@ -119,6 +141,18 @@ class DocumentVersion(TimestampedModel):
 
         doc_type = getattr(self.document, 'document_type', None) if self.document_id else None
         return status_label_for_type(self.status, doc_type)
+
+    @property
+    def uploader_name(self) -> str:
+        if self.created_by_employee_id:
+            return self.created_by_employee.full_name
+        return _user_label(self.created_by_user_id) or '—'
+
+    @property
+    def uploader_account_label(self) -> str:
+        if self.created_by_employee_id:
+            return self.created_by_employee.account_label
+        return ''
 
     def meta_get(self, key: str, default=''):
         return self.extracted_metadata.get(key, default) if self.extracted_metadata else default
@@ -190,9 +224,29 @@ class DiscussionMessage(TimestampedModel):
         verbose_name='Тред',
     )
     author_id = models.IntegerField(null=True, blank=True, verbose_name='Автор')
+    author_employee = models.ForeignKey(
+        'employees.Employee',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='discussion_messages',
+        verbose_name='Автор (сотрудник)',
+    )
     after_message_id = models.UUIDField(null=True, blank=True)
     replies_to_message_id = models.UUIDField(null=True, blank=True)
     message = models.TextField(verbose_name='Сообщение')
+
+    @property
+    def author_name(self) -> str:
+        if self.author_employee_id:
+            return self.author_employee.full_name
+        return _user_label(self.author_id) or '—'
+
+    @property
+    def author_account_label(self) -> str:
+        if self.author_employee_id:
+            return self.author_employee.account_label
+        return ''
 
     class Meta:
         verbose_name = 'Сообщение обсуждения'
@@ -212,6 +266,26 @@ class WorkflowTransition(TimestampedModel):
     action = models.CharField(max_length=64, verbose_name='Действие')
     action_comment = models.TextField(blank=True, default='', verbose_name='Комментарий')
     actor_id = models.IntegerField(null=True, blank=True, verbose_name='Исполнитель')
+    actor_employee = models.ForeignKey(
+        'employees.Employee',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='workflow_transitions',
+        verbose_name='Исполнитель (сотрудник)',
+    )
+
+    @property
+    def actor_name(self) -> str:
+        if self.actor_employee_id:
+            return self.actor_employee.full_name
+        return _user_label(self.actor_id) or '—'
+
+    @property
+    def actor_account_label(self) -> str:
+        if self.actor_employee_id:
+            return self.actor_employee.account_label
+        return ''
 
     class Meta:
         verbose_name = 'Переход workflow'
@@ -293,6 +367,14 @@ class FixRequest(models.Model):
         related_name='fix_requests',
     )
     requester_id = models.IntegerField(verbose_name='Кто отправил на доработку')
+    requester_employee = models.ForeignKey(
+        'employees.Employee',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='fix_requests',
+        verbose_name='Кто отправил на доработку (сотрудник)',
+    )
     comment = models.TextField(blank=True, default='', verbose_name='Замечание')
     status = models.CharField(
         max_length=16,

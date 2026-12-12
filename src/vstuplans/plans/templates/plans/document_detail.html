@@ -51,13 +51,18 @@
 </nav>
 
 {% if tab == 'status' %}
+{% if next_step and next_step.text %}
+<section class="card next-step-card next-step-{{ next_step.kind|default:'info' }}">
+    <p>{{ next_step.text }}</p>
+    {% if next_step.href %}
+    <p><a class="btn btn-primary" href="{{ next_step.href }}">{{ next_step.button_label }}</a></p>
+    {% endif %}
+</section>
+{% endif %}
 {% if process_diagram %}
 <section class="card process-card">
     <h2>Где сейчас документ</h2>
     {% include "ui/process_diagram.html" with diagram=process_diagram %}
-    {% if process_diagram.next_hint %}
-    <p class="hint-text">{{ process_diagram.next_hint }}</p>
-    {% endif %}
 </section>
 {% endif %}
 
@@ -116,8 +121,9 @@
     <thead>
         <tr>
             <th>№</th>
-            <th>Дата</th>
-            <th>Статус</th>
+            <th>Последний статус</th>
+            <th>Загружена</th>
+            <th>Кто загрузил</th>
             <th>Файл</th>
             <th></th>
         </tr>
@@ -127,14 +133,23 @@
         {% with version=row.version %}
         <tr class="{% if current_version and version.id == current_version.id %}current{% endif %}">
             <td>{{ version.version_number }}{% if current_version and version.id == current_version.id %} (текущая){% endif %}</td>
-            <td>{{ version.updated_at|date:"d.m.Y H:i" }}</td>
-            <td>{{ version.get_status_display }}</td>
-            <td>{{ version.source_filename }}</td>
+            <td>
+                {{ version.get_status_display }}
+                <br><small class="hint-text">{{ version.updated_at|date:"d.m.Y H:i" }}</small>
+            </td>
+            <td>{{ version.created_at|date:"d.m.Y H:i" }}</td>
+            <td>{% include "ui/employee_name.html" with name=version.uploader_name account_label=version.uploader_account_label %}</td>
+            <td>
+                {{ version.source_filename }}
+                {% if version.original_filename and version.original_filename != version.source_filename %}
+                <br><small class="hint-text">Загружен как: {{ version.original_filename }}</small>
+                {% endif %}
+            </td>
             <td><a href="{{ row.download_href }}">Скачать</a></td>
         </tr>
         {% endwith %}
         {% empty %}
-        <tr><td colspan="5">{% include "ui/empty_state.html" with message="Редакций пока нет. Загрузите файл — первая редакция появится здесь." %}</td></tr>
+        <tr><td colspan="6">{% include "ui/empty_state.html" with message="Редакций пока нет. Загрузите файл — первая редакция появится здесь." %}</td></tr>
         {% endfor %}
     </tbody>
 </table>
@@ -157,6 +172,7 @@
             <th>Редакция</th>
             <th>Из → В</th>
             <th>Действие</th>
+            <th>Кто</th>
             <th>Комментарий</th>
         </tr>
     </thead>
@@ -167,10 +183,11 @@
             <td>v{{ item.document_version.version_number }}</td>
             <td>{{ item.from_status|status_label }} → {{ item.to_status|status_label }}</td>
             <td>{{ item.action|action_label_filter }}</td>
+            <td>{% include "ui/employee_name.html" with name=item.actor_name account_label=item.actor_account_label %}</td>
             <td>{{ item.action_comment|default:"—" }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="5">История переходов пока пуста.</td></tr>
+        <tr><td colspan="6">История переходов пока пуста.</td></tr>
         {% endfor %}
     </tbody>
 </table>
@@ -179,7 +196,10 @@
 {% if current_version %}
     {% for msg in discussion_messages %}
     <div class="discussion-msg">
-        <div><small>{{ msg.created_at|date:"d.m.Y H:i" }}</small></div>
+        <div>
+            <small>{{ msg.created_at|date:"d.m.Y H:i" }}</small>
+            · {% include "ui/employee_name.html" with name=msg.author_name account_label=msg.author_account_label %}
+        </div>
         <div>{{ msg.message }}</div>
     </div>
     {% empty %}
@@ -189,6 +209,7 @@
     <form method="post" style="margin-top:1rem">
         {% csrf_token %}
         <input type="hidden" name="action" value="discussion">
+        {% include "ui/who_confirm.html" %}
         <textarea name="message" rows="3" style="width:100%" required placeholder="Сообщение обсуждения"></textarea>
         <button type="submit" class="btn">Отправить</button>
     </form>

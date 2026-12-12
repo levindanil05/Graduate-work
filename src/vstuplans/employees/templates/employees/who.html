@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block title %}Кто вы?{% endblock %}
+
+{% block content %}
+{% include "ui/page_title.html" with title="Кто вы?" subtitle="Представитесь, чтобы действия записывались от вашего имени" %}
+
+{% if recent %}
+<h2>Недавние в этом браузере</h2>
+<form method="post" class="form-stack">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next_url }}">
+    {% for emp in recent %}
+    <p>
+        <button type="submit" name="employee_id" value="{{ emp.id }}" class="btn btn-secondary">
+            {{ emp.full_name }}
+        </button>
+        {% if current_employee and emp.id == current_employee.id %}<span class="hint-text">(вы сейчас за этим именем)</span>{% endif %}
+    </p>
+    {% endfor %}
+</form>
+{% endif %}
+
+{% if all_employees %}
+<h2>Сотрудники подразделения</h2>
+<form method="post" class="form-stack">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next_url }}">
+    {% for emp in all_employees %}
+    <p>
+        <button type="submit" name="employee_id" value="{{ emp.id }}" class="btn btn-ghost">
+            {{ emp.full_name }}
+        </button>
+    </p>
+    {% endfor %}
+</form>
+{% endif %}
+
+<h2>Меня ещё нет в списке</h2>
+<form method="post" class="form-stack">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <p>
+        <label for="id_who_full_name">Ваше ФИО</label>
+        <input type="text" id="id_who_full_name" name="full_name" placeholder="{{ placeholder }}" autocomplete="name" required>
+    </p>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Представиться</button>
+        <a class="btn btn-ghost" href="{% url 'employees:list' %}">Все сотрудники</a>
+    </div>
+</form>
+{% endblock %}

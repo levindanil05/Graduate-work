@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block title %}Сотрудники подразделения{% endblock %}
+
+{% block content %}
+{% include "ui/page_title.html" with title="Сотрудники подразделения" subtitle="Кто сейчас работает от имени этой учётки" %}
+
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>ФИО</th>
+            <th>Последний выбор</th>
+            <th></th>
+            <th>Переименовать</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in rows %}
+        {% with emp=row.employee %}
+        <tr{% if row.is_deleted %} class="is-deleted-employee"{% endif %}>
+            <td>
+                {{ emp.full_name }}
+                {% if row.is_current %}<span class="hint-text">(это вы)</span>{% endif %}
+                {% if row.is_deleted %}<span class="hint-text">— удалён из списка</span>{% endif %}
+            </td>
+            <td>{{ emp.last_used_at|date:"d.m.Y H:i"|default:"—" }}</td>
+            <td>
+                {% if not row.is_deleted %}
+                <form method="post" class="inline-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="select">
+                    <input type="hidden" name="employee_id" value="{{ emp.id }}">
+                    <button type="submit" class="btn btn-secondary btn-sm">Это я</button>
+                </form>
+                {% else %}
+                <form method="post" class="inline-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="restore">
+                    <input type="hidden" name="employee_id" value="{{ emp.id }}">
+                    <button type="submit" class="btn btn-ghost btn-sm">Я снова в списке</button>
+                </form>
+                {% endif %}
+            </td>
+            <td>
+                <form method="post" class="inline-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="rename">
+                    <input type="hidden" name="employee_id" value="{{ emp.id }}">
+                    <input type="text" name="full_name" value="{{ emp.full_name }}" aria-label="Новое ФИО">
+                    <button type="submit" class="btn btn-ghost btn-sm">Сохранить</button>
+                </form>
+            </td>
+            <td>
+                {% if not row.is_deleted %}
+                <form method="post" class="inline-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="vote_remove">
+                    <input type="hidden" name="employee_id" value="{{ emp.id }}">
+                    <button type="submit" class="btn btn-ghost btn-sm" title="Голос за удаление из списка" aria-label="Голос за удаление: {{ emp.full_name }}">
+                        ✕ <span class="hint-text">{{ row.votes }}/{{ row.threshold }}</span>
+                    </button>
+                </form>
+                {% endif %}
+            </td>
+        </tr>
+        {% endwith %}
+        {% empty %}
+        <tr><td colspan="5">Сотрудников пока нет. <a href="{% url 'employees:who' %}">Представиться</a></td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<p class="hint-text">
+    Удаление из списка требует {{ threshold }} голосов разных сотрудников. Удалённый сотрудник не исчезает из истории действий.
+</p>
+{% endblock %}

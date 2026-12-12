@@ -3,11 +3,42 @@
     {% if user.is_authenticated %}
     <details class="account-dropdown">
         <summary class="account-summary">
+            {% if current_employee %}
+            <span class="account-avatar" aria-hidden="true">{{ current_employee.full_name|slice:":1"|upper }}</span>
+            <span class="account-userstack">
+                <span class="account-user">{{ current_employee.full_name }}</span>
+                <span class="account-role">{{ current_account_label }}{% if user_role_label %} · {{ user_role_label }}{% endif %}</span>
+            </span>
+            {% else %}
             <span class="account-avatar" aria-hidden="true">{{ user.username|slice:":1"|upper }}</span>
-            <span class="account-user">{{ user.get_full_name|default:user.username }}</span>
-            {% if user_role_label %}<span class="account-role">{{ user_role_label }}</span>{% endif %}
+            <span class="account-userstack">
+                <span class="account-user">{{ user.get_full_name|default:user.username }}</span>
+                {% if user_role_label %}<span class="account-role">{{ user_role_label }}</span>{% endif %}
+                <span class="account-role">Кто вы? — представьтесь</span>
+            </span>
+            {% endif %}
         </summary>
         <div class="account-panel">
+            <details class="account-submenu">
+                <summary>Сотрудники</summary>
+                <div class="account-subpanel">
+                    {% for emp in menu_employees %}
+                    <form method="post" action="{% url 'employees:list' %}" class="inline-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="select">
+                        <input type="hidden" name="employee_id" value="{{ emp.id }}">
+                        <input type="hidden" name="next" value="{{ request.path }}">
+                        <button type="submit" class="link-button{% if current_employee and emp.id == current_employee.id %} is-current-employee{% endif %}">
+                            {{ emp.full_name }}{% if current_employee and emp.id == current_employee.id %} — это вы{% endif %}
+                        </button>
+                    </form>
+                    {% empty %}
+                    <span class="hint-text">Пока никто не представился</span>
+                    {% endfor %}
+                    <a href="{% url 'employees:who' %}?next={{ request.path|urlencode }}">Меня ещё нет в списке…</a>
+                    <a href="{% url 'employees:list' %}">Все сотрудники</a>
+                </div>
+            </details>
             <a href="{% url 'notifications:list' %}">Уведомления{% if unread_notifications %} ({{ unread_notifications }}){% endif %}</a>
             <a href="{% url 'feedback:my_list' %}">Мои обращения</a>
             <a href="{% feedback_create_url %}">Написать в поддержку</a>
