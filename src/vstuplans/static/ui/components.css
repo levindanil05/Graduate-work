@@ -446,6 +446,21 @@ a.stat-tile--link:focus-visible {
   color: var(--color-muted);
 }
 
+.employee-account-inline {
+  font-size: 0.85rem;
+  color: var(--color-muted);
+}
+
+.companions-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.companions-table th,
+.companions-table td {
+  overflow-wrap: anywhere;
+}
+
 .who-confirm {
   border: 1px solid var(--color-border);
   border-radius: var(--radius);

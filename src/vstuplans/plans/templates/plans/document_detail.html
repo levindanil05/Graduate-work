@@ -160,7 +160,7 @@
     <h3>Участники согласования</h3>
     <ul>
         {% for person in workflow_participants %}
-        <li>{{ person.role }}: {{ person.name }}</li>
+        <li>{{ person.role }}: {% include "ui/employee_name.html" with name=person.name account_label=person.account_label inline=True %}</li>
         {% endfor %}
     </ul>
 </div>
@@ -198,7 +198,7 @@
     <div class="discussion-msg">
         <div>
             <small>{{ msg.created_at|date:"d.m.Y H:i" }}</small>
-            · {% include "ui/employee_name.html" with name=msg.author_name account_label=msg.author_account_label %}
+            · {% include "ui/employee_name.html" with name=msg.author_name account_label=msg.author_account_label inline=True %}
         </div>
         <div>{{ msg.message }}</div>
     </div>
@@ -268,12 +268,22 @@
 <section class="card" style="margin-bottom:1rem">
     <h2>{{ slot_row.label }}</h2>
     {% if slot_row.relations %}
-    <table class="data-table">
+    <table class="data-table companions-table">
+        <colgroup>
+            <col style="width:32%">
+            <col style="width:10%">
+            <col style="width:12%">
+            <col style="width:16%">
+            <col style="width:22%">
+            <col style="width:8%">
+        </colgroup>
         <thead>
             <tr>
                 <th>Документ</th>
                 <th>Редакция плана</th>
                 <th>Статус</th>
+                <th>Кто загрузил</th>
+                <th>Комментарий при загрузке</th>
                 <th></th>
             </tr>
         </thead>
@@ -297,6 +307,12 @@
                     {{ view.companion.current_version.get_status_display }}
                     {% else %}—{% endif %}
                 </td>
+                <td>
+                    {% if view.companion.current_version %}
+                    {% include "ui/employee_name.html" with name=view.companion.current_version.uploader_name account_label=view.companion.current_version.uploader_account_label %}
+                    {% else %}—{% endif %}
+                </td>
+                <td>{{ view.companion.current_version.change_comment|default:"—" }}</td>
                 <td>
                     {% if slot_row.can_view and view.companion.current_version %}
                     <a href="{% url 'plans:download_current' view.companion.id %}">Скачать</a>

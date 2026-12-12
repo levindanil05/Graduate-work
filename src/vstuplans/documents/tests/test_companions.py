@@ -179,6 +179,33 @@ class CompanionRelationTests(TestCase):
         DocumentRelation.objects.filter(source_document=companion).update(is_current=False)
         self.assertTrue(orphan_companion_queryset('printed_form').filter(pk=companion.pk).exists())
 
+    def test_list_companions_exposes_uploader_and_comment(self):
+        from employees.services import get_or_create_employee
+
+        from documents.relations import list_companions_for_primary
+
+        employee = get_or_create_employee(self.admin, 'Загрузивший Форму Формович')
+        companion = self._make_printed_form()
+        version = companion.current_version
+        version.created_by_user_id = self.admin.id
+        version.created_by_employee = employee
+        version.change_comment = 'Печатная форма для кафедры'
+        version.save(update_fields=['created_by_user_id', 'created_by_employee', 'change_comment'])
+        bind_companion(
+            companion=companion,
+            primary=self.primary,
+            slot_code='printed_form',
+            target_version=self.v1,
+        )
+
+        views = list_companions_for_primary(self.primary, version=self.v1)
+
+        self.assertEqual(len(views), 1)
+        current = views[0].companion.current_version
+        self.assertEqual(current.uploader_name, 'Загрузивший Форму Формович')
+        self.assertEqual(current.uploader_account_label, self.admin.username)
+        self.assertEqual(current.change_comment, 'Печатная форма для кафедры')
+
     def test_reviewer_can_upload_printed_form_developer_cannot(self):
         fd, name = tempfile.mkstemp(suffix='.pdf')
         os.write(fd, b'%PDF-1.4')

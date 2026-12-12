@@ -188,7 +188,12 @@ def list_companions_for_primary(
     qs = DocumentRelation.objects.filter(
         target_document=primary,
         is_current=True,
-    ).select_related('source_document', 'target_version')
+    ).select_related(
+        'source_document',
+        'source_document__current_version',
+        'source_document__current_version__created_by_employee',
+        'target_version',
+    )
 
     views: list[RelationView] = []
     for rel in qs:

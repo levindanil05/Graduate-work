@@ -63,6 +63,13 @@ def audiences_for_version(version: DocumentVersion, names: set[str]) -> set[int]
 
 
 def describe_participants(document: Document) -> list[dict[str, str]]:
+    """Участники согласования текущей редакции — по конкретным сотрудникам.
+
+    Одна учётка подразделения общая, поэтому показываем не учётку, а человека:
+    сначала сотрудник (ФИО + подпись учётки), иначе — пользователь учётки.
+    Каждая операция представлена один раз — её последним исполнителем;
+    полная история действий остаётся в таблице «Рабочий процесс» ниже.
+    """
     version = document.current_version
     if version is None:
         return []
@@ -72,13 +79,66 @@ def describe_participants(document: Document) -> list[dict[str, str]]:
         Audience.REVIEWERS: 'Проверил',
         Audience.CORRECTION_AUTHOR: 'Загрузил исправления',
     }
+    # code -> (employee_id, user_id) последнего исполнителя операции
+    latest: dict[str, tuple[int | None, int | None]] = {
+        Audience.UPLOADER: (version.created_by_employee_id, version.created_by_user_id),
+    }
+    fix_requester = (
+        FixRequest.objects.filter(Q(source_version=version) | Q(response_version=version))
+        .order_by('-created_at', '-pk')
+        .values('requester_employee_id', 'requester_id')
+        .first()
+    )
+    if fix_requester is not None:
+        latest[Audience.FIX_REQUESTER] = (
+            fix_requester['requester_employee_id'],
+            fix_requester['requester_id'],
+        )
+    reviewer = (
+        WorkflowTransition.objects.filter(
+            document_version=version, action__in=_REVIEW_ACTIONS
+        )
+        .order_by('-created_at', '-pk')
+        .values('actor_employee_id', 'actor_id')
+        .first()
+    )
+    if reviewer is not None:
+        latest[Audience.REVIEWERS] = (reviewer['actor_employee_id'], reviewer['actor_id'])
+    if FixRequest.objects.filter(response_version=version).exists():
+        latest[Audience.CORRECTION_AUTHOR] = (
+            version.created_by_employee_id,
+            version.created_by_user_id,
+        )
+
+    from employees.models import Employee
+
+    employee_ids = {employee_id for employee_id, _ in latest.values() if employee_id}
+    user_ids = {
+        user_id for _, user_id in latest.values() if user_id and user_id > 0
+    }
+    employees = {
+        employee.pk: employee
+        for employee in Employee.objects.filter(pk__in=employee_ids).select_related('account')
+    } if employee_ids else {}
+    users = get_user_model().objects.in_bulk(sorted(user_ids)) if user_ids else {}
+
     rows = []
-    users = get_user_model().objects.in_bulk()
     for code, label in labels.items():
-        for user_id in sorted(audiences_for_version(version, {code})):
-            user = users.get(user_id)
-            name = user.get_full_name() or user.username if user else str(user_id)
-            rows.append({'role': label, 'name': name})
+        employee_id, user_id = latest.get(code, (None, None))
+        employee = employees.get(employee_id) if employee_id else None
+        user = users.get(user_id) if user_id else None
+        if employee is not None:
+            rows.append(
+                {'role': label, 'name': employee.full_name, 'account_label': employee.account_label}
+            )
+        elif user is not None:
+            rows.append(
+                {
+                    'role': label,
+                    'name': user.get_full_name() or user.username,
+                    'account_label': '',
+                }
+            )
     return rows
 
 
