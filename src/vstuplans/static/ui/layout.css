@@ -122,11 +122,13 @@ body {
   position: relative;
 }
 
-.account-submenu > summary {
+.account-panel .account-submenu > summary {
   cursor: pointer;
   list-style: none;
   font-weight: 600;
-  padding: 0.25rem 0.5rem;
+  /* Вложенный summary не должен наследовать text-align: right внешнего .account-dropdown. */
+  text-align: left;
+  padding: 0.25rem 0.5rem 0.25rem 0;
   border-radius: var(--radius);
 }
 
