@@ -195,7 +195,9 @@ class SoleAccountTests(TestCase):
             Group.objects.get_or_create(name=role.value)
         self.account = User.objects.create_user(username='soledept', password='x')
         self.account.groups.add(Group.objects.get(name=Role.CURRICULUM_DEVELOPER.value))
-        DepartmentAccountProfile.objects.create(account=self.account, many_employees=False)
+        DepartmentAccountProfile.objects.update_or_create(
+            account=self.account, defaults={'many_employees': False}
+        )
         self.client.force_login(self.account)
 
     def test_missing_profile_defaults_to_multi(self):
@@ -277,3 +279,46 @@ class SoleAccountTests(TestCase):
         response = self.client.get('/')
         self.assertContains(response, 'account-flyout')
         self.assertContains(response, 'Сотрудники')
+
+
+class DepartmentProfileAdminTests(TestCase):
+    def setUp(self):
+        self.superuser = User.objects.create_user(
+            username='siteadmin', password='x', is_staff=True, is_superuser=True
+        )
+        self.client.force_login(self.superuser)
+
+    def test_new_user_gets_department_profile_automatically(self):
+        user = User.objects.create_user(username='freshdept', password='x')
+        profile = DepartmentAccountProfile.objects.get(account=user)
+        self.assertTrue(profile.many_employees)
+
+    def test_users_admin_shows_many_employees_column(self):
+        sole_user = User.objects.create_user(username='soledept2', password='x')
+        DepartmentAccountProfile.objects.filter(account=sole_user).update(many_employees=False)
+        response = self.client.get('/admin/auth/user/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Несколько сотрудников')
+        self.assertContains(response, 'soledept2')
+
+    def test_users_admin_inline_toggles_many_employees(self):
+        user = User.objects.create_user(username='toggledept', password='x')
+        profile = user.department_profile
+        url = f'/admin/auth/user/{user.pk}/change/'
+        page = self.client.get(url)
+        self.assertContains(page, 'Подразделение с несколькими сотрудниками')
+        response = self.client.post(url, {
+            'username': user.username,
+            'date_joined_0': user.date_joined.strftime('%Y-%m-%d'),
+            'date_joined_1': user.date_joined.strftime('%H:%M:%S'),
+            '_save': 'Save',
+            'department_profile-TOTAL_FORMS': '1',
+            'department_profile-INITIAL_FORMS': '1',
+            'department_profile-MIN_NUM_FORMS': '0',
+            'department_profile-MAX_NUM_FORMS': '1000',
+            'department_profile-0-id': str(profile.pk),
+            'department_profile-0-account': str(user.pk),
+        })
+        self.assertEqual(response.status_code, 302)
+        profile.refresh_from_db()
+        self.assertFalse(profile.many_employees)

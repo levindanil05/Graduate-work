@@ -470,6 +470,15 @@ a.stat-tile--link:focus-visible {
   max-width: 560px;
 }
 
+.who-confirm-details {
+  margin-top: var(--space-2);
+}
+
+.who-confirm-details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
 .who-confirm select,
 .who-confirm input[type="text"] {
   width: 100%;

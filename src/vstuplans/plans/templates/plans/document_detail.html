@@ -209,7 +209,7 @@
     <form method="post" style="margin-top:1rem">
         {% csrf_token %}
         <input type="hidden" name="action" value="discussion">
-        {% include "ui/who_confirm.html" %}
+        {% include "ui/who_confirm.html" with action_text="Комментарий будет отправлен от имени:" %}
         <textarea name="message" rows="3" style="width:100%" required placeholder="Сообщение обсуждения"></textarea>
         <button type="submit" class="btn">Отправить</button>
     </form>

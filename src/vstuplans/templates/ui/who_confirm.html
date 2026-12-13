@@ -1,12 +1,11 @@
 {% if user.is_authenticated and not user.is_superuser %}
 <div class="who-confirm">
-    <p><strong>Кто выполняет это действие?</strong></p>
     {% if account_sole %}
     {% if current_employee %}
-    <p class="hint-text">
-        Действие запишется не только от имени учётки подразделения
-        ({{ current_account_label }}), но и от вашего имени:
+    <p>
+        {{ action_text|default:"Действие будет выполнено от имени:" }}
         <strong>{{ current_employee.full_name }}</strong>
+        <span class="employee-account-inline">({{ current_account_label }})</span>
     </p>
     {% else %}
     <p class="hint-text">
@@ -20,24 +19,36 @@
     </p>
     {% endif %}
     {% else %}
-    <p class="hint-text">
-        Действие запишется не только от имени учётки подразделения
-        ({{ current_account_label }}), но и от вашего имени.
-    </p>
+    {% if current_employee %}
     <p>
-        <label for="id_acting_employee_id">Сотрудник</label>
-        <select id="id_acting_employee_id" name="acting_employee_id">
-            <option value="" {% if not current_employee %}selected{% endif %}>— выберите себя —</option>
-            {% for emp in menu_employees %}
-            <option value="{{ emp.id }}" {% if current_employee and emp.id == current_employee.id %}selected{% endif %}>{{ emp.full_name }}</option>
-            {% endfor %}
-        </select>
+        {{ action_text|default:"Действие будет выполнено от имени:" }}
+        <strong>{{ current_employee.full_name }}</strong>
+        <span class="employee-account-inline">({{ current_account_label }})</span>
     </p>
-    <p>
-        <label for="id_acting_employee_name">Новый сотрудник (ФИО)</label>
-        <input type="text" id="id_acting_employee_name" name="acting_employee_name"
-               placeholder="Феоктистов Владилен Никонорович" autocomplete="name">
-    </p>
+    {% else %}
+    <p>Действие будет записано от имени сотрудника, которого вы выберете ниже.</p>
+    {% endif %}
+    <details class="who-confirm-details"{% if not current_employee %} open{% endif %}>
+        <summary>Не вы?</summary>
+        <p class="hint-text">
+            Действие запишется не только от имени учётки подразделения
+            ({{ current_account_label }}), но и от вашего имени.
+        </p>
+        <p>
+            <label for="id_acting_employee_id">Сотрудник</label>
+            <select id="id_acting_employee_id" name="acting_employee_id">
+                <option value="" {% if not current_employee %}selected{% endif %}>— выберите себя —</option>
+                {% for emp in menu_employees %}
+                <option value="{{ emp.id }}" {% if current_employee and emp.id == current_employee.id %}selected{% endif %}>{{ emp.full_name }}</option>
+                {% endfor %}
+            </select>
+        </p>
+        <p>
+            <label for="id_acting_employee_name">Новый сотрудник (ФИО)</label>
+            <input type="text" id="id_acting_employee_name" name="acting_employee_name"
+                   placeholder="Феоктистов Владилен Никонорович" autocomplete="name">
+        </p>
+    </details>
     {% endif %}
 </div>
 {% endif %}

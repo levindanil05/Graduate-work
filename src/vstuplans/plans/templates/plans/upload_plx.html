@@ -42,7 +42,7 @@
     <p class="hint-text">{% trans "Aliases:" %} {{ item.aliases|join:", " }}</p>
     {% endif %}
     {% include "plans/_name_policy_fields.html" with plan_name=item.canonical_name upload_name=pending_name meta_name=pending_canonical name_policy="keep_plan" %}
-    {% include "ui/who_confirm.html" %}
+    {% include "ui/who_confirm.html" with action_text="Новая редакция будет загружена от имени:" %}
     <button type="submit" class="btn btn-primary">{% trans "Attach to this plan" %}</button>
 </form>
 {% endfor %}
@@ -51,7 +51,7 @@
     <form method="post">
         {% csrf_token %}
         <input type="hidden" name="force_new_from_pending" value="1">
-        {% include "ui/who_confirm.html" %}
+        {% include "ui/who_confirm.html" with action_text="Новая редакция будет загружена от имени:" %}
         <button type="submit" class="btn btn-secondary">{% trans "Create as new plan" %}</button>
     </form>
     <a class="btn btn-ghost" href="{% url 'plans:upload_plx' %}?cancel=1">{% trans "Cancel upload" %}</a>
@@ -94,7 +94,7 @@
         </label>
     </p>
     {% endif %}
-    {% include "ui/who_confirm.html" %}
+    {% include "ui/who_confirm.html" with action_text="Новая редакция будет загружена от имени:" %}
     <div class="form-actions">
         <button type="submit" class="btn btn-primary">{% trans "Upload" %}</button>
     </div>

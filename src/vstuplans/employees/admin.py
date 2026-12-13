@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import DepartmentAccountProfile, Employee, EmployeeRemovalVote
+from .models import Employee, EmployeeRemovalVote
 
 
 @admin.register(Employee)
@@ -20,14 +20,6 @@ class EmployeeAdmin(admin.ModelAdmin):
         self.message_user(request, f'Восстановлено сотрудников: {updated}.')
 
     restore_employees.short_description = 'Восстановить в списке (снять удаление)'
-
-
-@admin.register(DepartmentAccountProfile)
-class DepartmentAccountProfileAdmin(admin.ModelAdmin):
-    list_display = ('account', 'many_employees', 'updated_at')
-    list_filter = ('many_employees',)
-    search_fields = ('account__username', 'account__first_name', 'account__last_name')
-    ordering = ('account__username',)
 
 
 @admin.register(EmployeeRemovalVote)

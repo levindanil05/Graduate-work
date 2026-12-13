@@ -11,6 +11,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from accounts.permissions import (
@@ -31,6 +32,7 @@ from documents.factory import build_document_service
 from documents.models import Document, DocumentRelation, DocumentVersion
 from documents.relations import (
     bind_companion,
+    current_relation_for_companion,
     documents_of_type,
     list_companions_for_primary,
     orphan_companion_queryset,
@@ -47,6 +49,11 @@ def _check_extension(filename: str, document_type: str) -> None:
     if not any(lower.endswith(ext.lower()) for ext in spec.file_extensions):
         allowed = ', '.join(spec.file_extensions)
         raise DomainValidationError(f'Допустимые расширения: {allowed}')
+
+
+def _primary_companions_url(primary_id) -> str:
+    """Карточка главного документа сразу на вкладке «Связанные документы»."""
+    return f"{reverse('plans:document_detail', args=[primary_id])}?tab=companions"
 
 
 @login_required
@@ -97,6 +104,9 @@ def upload_companion_version(request: HttpRequest, document_id: UUID) -> HttpRes
                 ),
             )
             messages.success(request, 'Новая редакция загружена.')
+            relation = current_relation_for_companion(companion)
+            if relation is not None:
+                return redirect(_primary_companions_url(relation.target_document_id))
             return redirect('plans:document_detail', document_id=companion.id)
         except DomainValidationError as exc:
             messages.error(request, str(exc))
@@ -133,7 +143,7 @@ def upload_companion(request: HttpRequest, document_id: UUID) -> HttpResponse:
     slot = slot_for(primary.document_type, slot_code)
     if slot is None:
         messages.error(request, 'Слот компаньона не настроен для этого документа.')
-        return redirect('plans:document_detail', document_id=primary.id)
+        return redirect(_primary_companions_url(primary.id))
 
     if not user_can_create_of_type(request.user.pk, slot.code):
         raise PermissionDenied('Недостаточно прав для загрузки этого вида документа')
@@ -149,7 +159,7 @@ def upload_companion(request: HttpRequest, document_id: UUID) -> HttpResponse:
             target_version = primary.current_version
         else:
             messages.error(request, 'Нет редакции учебного плана для привязки.')
-            return redirect('plans:document_detail', document_id=primary.id)
+            return redirect(_primary_companions_url(primary.id))
 
     if request.method == 'POST':
         uploaded = request.FILES.get('companion_file')
@@ -163,7 +173,7 @@ def upload_companion(request: HttpRequest, document_id: UUID) -> HttpResponse:
             _check_extension(uploaded.name or '', slot.code)
         except DomainValidationError as exc:
             messages.error(request, str(exc))
-            return redirect('plans:document_detail', document_id=primary.id)
+            return redirect(_primary_companions_url(primary.id))
 
         suffix = Path(uploaded.name).suffix or ''
         with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
@@ -195,7 +205,7 @@ def upload_companion(request: HttpRequest, document_id: UUID) -> HttpResponse:
                 target_version=target_version,
             )
             messages.success(request, 'Файл загружен и привязан.')
-            return redirect('plans:document_detail', document_id=primary.id)
+            return redirect(_primary_companions_url(primary.id))
         except DomainValidationError as exc:
             messages.error(request, str(exc))
         except Exception as exc:  # noqa: BLE001
@@ -255,7 +265,7 @@ def rebind_companion_view(request: HttpRequest, document_id: UUID) -> HttpRespon
     slot = slot_for(primary.document_type, slot_code)
     if slot is None or slot.anchor != 'edition':
         messages.error(request, 'Перепривязка доступна только для слотов с якорем «редакция».')
-        return redirect('plans:document_detail', document_id=primary.id)
+        return redirect(_primary_companions_url(primary.id))
 
     if not user_can_update_of_type(request.user.pk, slot.code):
         raise PermissionDenied('Недостаточно прав для перепривязки')
@@ -267,7 +277,7 @@ def rebind_companion_view(request: HttpRequest, document_id: UUID) -> HttpRespon
             'Перепривязка недоступна: у текущей редакции уже есть документ этого вида '
             'либо нет компаньона на другой редакции.',
         )
-        return redirect('plans:document_detail', document_id=primary.id)
+        return redirect(_primary_companions_url(primary.id))
 
     editions = primary.versions.exclude(status='trashed').order_by('-version_number')
 
@@ -277,12 +287,12 @@ def rebind_companion_view(request: HttpRequest, document_id: UUID) -> HttpRespon
         relation = get_object_or_404(DocumentRelation, pk=relation_id, target_document=primary)
         if relation.id not in {r.id for r in existing}:
             messages.error(request, 'Выбранный документ нельзя перепривязать к текущей ситуации.')
-            return redirect('plans:document_detail', document_id=primary.id)
+            return redirect(_primary_companions_url(primary.id))
         target_version = get_object_or_404(DocumentVersion, pk=version_id, document_id=primary.id)
         try:
             rebind_companion(relation=relation, target_version=target_version)
             messages.success(request, 'Документ перепривязан к выбранной редакции.')
-            return redirect('plans:document_detail', document_id=primary.id)
+            return redirect(_primary_companions_url(primary.id))
         except DomainValidationError as exc:
             messages.error(request, str(exc))
 

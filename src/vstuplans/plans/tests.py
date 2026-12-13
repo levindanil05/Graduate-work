@@ -13,7 +13,10 @@ from django.urls import reverse
 from accounts.roles import Role
 from documents.entities import VersionStatus, WorkflowAction
 from documents.factory import build_document_service
-from documents.models import Document, DocumentVersion, DiscussionMessage
+from django.core.files.uploadedfile import SimpleUploadedFile
+
+from documents.models import Document, DocumentRelation, DocumentVersion, DiscussionMessage
+from documents.relations import bind_companion
 from documents.services import UploadRequest
 from documents.workflow_rules import TransitionRule
 from employees.models import DepartmentAccountProfile
@@ -113,6 +116,29 @@ class EmployeeAttributionViewTests(TestCase):
         response = self.client.get(reverse('plans:upload_plx'))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Феоктистов Владилен Никонорович')
+        self.assertContains(response, 'Не вы?')
+
+    def test_who_confirm_short_line_and_collapsed_details(self):
+        employee = get_or_create_employee(self.user, 'Короткий Блок Блокович')
+        self.client.force_login(self.user)
+        self.client.post(reverse('employees:who'), {'full_name': employee.full_name, 'next': '/'})
+        response = self.client.get(reverse('plans:upload_plx'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Новая редакция будет загружена от имени:')
+        self.assertContains(response, 'Короткий Блок Блокович')
+        self.assertContains(response, 'Не вы?')
+        self.assertNotContains(response, 'who-confirm-details open')
+
+    def test_discussion_who_confirm_action_text(self):
+        employee = get_or_create_employee(self.user, 'Комментирующий Коммент Комментович')
+        self.client.force_login(self.user)
+        self.client.post(reverse('employees:who'), {'full_name': employee.full_name, 'next': '/'})
+        response = self.client.get(
+            f"{reverse('plans:document_detail', args=[self.document.id])}?tab=discussion"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Комментарий будет отправлен от имени:')
+        self.assertContains(response, 'Комментирующий Коммент Комментович')
 
     def test_discussion_with_new_employee_name(self):
         employee = get_or_create_employee(self.user, 'Пишущий Пиши Пишевич')
@@ -137,8 +163,16 @@ class EmployeeAttributionViewTests(TestCase):
         # Единоличная учётка: сотрудник привязан серверно, представлять себя
         # не нужно — сообщение пишется на единственного сотрудника.
         sole = get_or_create_employee(self.user, 'Единоличный Автор Авторович')
-        DepartmentAccountProfile.objects.create(account=self.user, many_employees=False)
+        DepartmentAccountProfile.objects.update_or_create(
+            account=self.user, defaults={'many_employees': False}
+        )
         self.client.force_login(self.user)
+        page = self.client.get(
+            f"{reverse('plans:document_detail', args=[self.document.id])}?tab=discussion"
+        )
+        self.assertContains(page, 'Комментарий будет отправлен от имени:')
+        self.assertContains(page, 'Единоличный Автор Авторович')
+        self.assertNotContains(page, 'Не вы?')
         response = self.client.post(
             f"{reverse('plans:document_detail', args=[self.document.id])}?tab=discussion",
             {'action': 'discussion', 'message': 'Сообщение единоличного'},
@@ -204,3 +238,93 @@ class UploadAttributionTests(TestCase):
             self.assertEqual(transition.actor_employee_id, self.employee.pk)
         finally:
             tmp.unlink(missing_ok=True)
+
+
+class CompanionRedirectTests(TestCase):
+    """После загрузки связанного документа возвращаемся на вкладку связанных."""
+
+    def setUp(self):
+        for role in Role:
+            Group.objects.get_or_create(name=role.value)
+        self.admin = User.objects.create_user(
+            username='rootadmin', password='x', is_staff=True, is_superuser=True
+        )
+        self.admin.groups.add(Group.objects.get(name=Role.ADMINISTRATOR.value))
+        self.client.force_login(self.admin)
+        self.primary = Document.objects.create(document_type='plx', canonical_name='plan_redirect.plx')
+        self.v1 = DocumentVersion.objects.create(
+            document=self.primary, status='new', version_number=1,
+            source_filename='plan_redirect.plx', storage_key='rk1', content_hash='rh1',
+        )
+        self.v2 = DocumentVersion.objects.create(
+            document=self.primary, status='new', version_number=2,
+            source_filename='plan_redirect.plx', storage_key='rk2', content_hash='rh2',
+        )
+        self.primary.current_version = self.v2
+        self.primary.save(update_fields=['current_version'])
+
+    def _companions_tab_url(self) -> str:
+        return f"{reverse('plans:document_detail', args=[self.primary.id])}?tab=companions"
+
+    def _make_companion(self, name='form.pdf') -> Document:
+        companion = Document.objects.create(document_type='printed_form', canonical_name=name)
+        version = DocumentVersion.objects.create(
+            document=companion, status='new', version_number=1,
+            source_filename=name, storage_key=f'sk-{name}', content_hash=f'h-{name}',
+            created_by_user_id=self.admin.id,
+        )
+        companion.current_version = version
+        companion.save(update_fields=['current_version'])
+        return companion
+
+    def test_upload_success_redirects_to_companions_tab(self):
+        url = (
+            f"{reverse('plans:upload_companion', args=[self.primary.id])}"
+            f"?slot=printed_form&version_id={self.v1.id}"
+        )
+        response = self.client.post(url, {
+            'companion_file': SimpleUploadedFile('form.pdf', b'%PDF-1.4', content_type='application/pdf'),
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, self._companions_tab_url())
+        self.assertTrue(
+            DocumentRelation.objects.filter(target_document=self.primary, is_current=True).exists()
+        )
+
+    def test_upload_wrong_extension_redirects_to_companions_tab(self):
+        url = (
+            f"{reverse('plans:upload_companion', args=[self.primary.id])}"
+            f"?slot=printed_form&version_id={self.v1.id}"
+        )
+        response = self.client.post(url, {
+            'companion_file': SimpleUploadedFile('form.txt', b'hi', content_type='text/plain'),
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, self._companions_tab_url())
+        self.assertFalse(DocumentRelation.objects.filter(target_document=self.primary).exists())
+
+    def test_rebind_success_redirects_to_companions_tab(self):
+        companion = self._make_companion()
+        relation = bind_companion(
+            companion=companion, primary=self.primary,
+            slot_code='printed_form', target_version=self.v1,
+        )
+        url = f"{reverse('plans:rebind_companion', args=[self.primary.id])}?slot=printed_form"
+        response = self.client.post(url, {
+            'relation_id': relation.id, 'version_id': self.v2.id,
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, self._companions_tab_url())
+
+    def test_new_version_of_linked_companion_redirects_to_primary_companions(self):
+        companion = self._make_companion()
+        bind_companion(
+            companion=companion, primary=self.primary,
+            slot_code='printed_form', target_version=self.v1,
+        )
+        response = self.client.post(
+            reverse('plans:upload_companion_version', args=[companion.id]),
+            {'companion_file': SimpleUploadedFile('form2.pdf', b'%PDF-1.4', content_type='application/pdf')},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, self._companions_tab_url())
