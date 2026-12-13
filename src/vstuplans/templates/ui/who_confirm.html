@@ -2,10 +2,10 @@
 <div class="who-confirm">
     {% if account_sole %}
     {% if current_employee %}
-    <p>
+    <p class="who-confirm-line">
         {{ action_text|default:"Действие будет выполнено от имени:" }}
-        <strong>{{ current_employee.full_name }}</strong>
-        <span class="employee-account-inline">({{ current_account_label }})</span>
+        <span class="who-confirm-acting"><strong>{{ current_employee.full_name }}</strong>
+        <span class="employee-account-inline">({{ current_account_label }})</span></span>
     </p>
     {% else %}
     <p class="hint-text">
@@ -20,10 +20,10 @@
     {% endif %}
     {% else %}
     {% if current_employee %}
-    <p>
+    <p class="who-confirm-line">
         {{ action_text|default:"Действие будет выполнено от имени:" }}
-        <strong>{{ current_employee.full_name }}</strong>
-        <span class="employee-account-inline">({{ current_account_label }})</span>
+        <span class="who-confirm-acting"><strong>{{ current_employee.full_name }}</strong>
+        <span class="employee-account-inline">({{ current_account_label }})</span></span>
     </p>
     {% else %}
     <p>Действие будет записано от имени сотрудника, которого вы выберете ниже.</p>

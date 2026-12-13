@@ -106,6 +106,38 @@ class EmployeeAttributionViewTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn(reverse('employees:who'), response.url)
 
+    def test_resubmit_without_comment_checkbox_is_rejected(self):
+        self.version.status = 'needs_fix'
+        self.version.save(update_fields=['status'])
+        employee = get_or_create_employee(self.user, 'Повторно Отправляющий Тестович')
+        self.client.force_login(self.user)
+        self.client.post(reverse('employees:who'), {'full_name': employee.full_name, 'next': '/'})
+        response = self.client.post(
+            reverse('plans:transition_status', args=[self.document.id]),
+            {'target_status': 'on_review', 'action_comment': ''},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.version.refresh_from_db()
+        self.assertEqual(self.version.status, 'needs_fix')
+
+    def test_resubmit_with_checkbox_without_comment_succeeds(self):
+        self.version.status = 'needs_fix'
+        self.version.save(update_fields=['status'])
+        employee = get_or_create_employee(self.user, 'Повторно Отправляющий Тестович')
+        self.client.force_login(self.user)
+        self.client.post(reverse('employees:who'), {'full_name': employee.full_name, 'next': '/'})
+        response = self.client.post(
+            reverse('plans:transition_status', args=[self.document.id]),
+            {
+                'target_status': 'on_review',
+                'action_comment': '',
+                'allow_without_comment': 'on',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.version.refresh_from_db()
+        self.assertEqual(self.version.status, 'on_review')
+
     def test_read_without_employee_is_allowed(self):
         self.client.force_login(self.user)
         response = self.client.get(reverse('plans:document_detail', args=[self.document.id]))
@@ -125,6 +157,7 @@ class EmployeeAttributionViewTests(TestCase):
         response = self.client.get(reverse('plans:upload_plx'))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Новая редакция будет загружена от имени:')
+        self.assertContains(response, 'who-confirm-acting')
         self.assertContains(response, 'Короткий Блок Блокович')
         self.assertContains(response, 'Не вы?')
         self.assertNotContains(response, 'who-confirm-details open')

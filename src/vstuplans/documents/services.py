@@ -638,10 +638,10 @@ class DocumentApplicationService:
             )
 
         normalized_comment = action_comment.strip()
-        same_revision_resubmit = rule.action == WorkflowAction.RESUBMIT
-        if same_revision_resubmit and not normalized_comment:
-            raise DomainValidationError(_('Comment is required for this transition'))
-        if rule.requires_comment and not normalized_comment and not allow_without_comment:
+        # Повторная отправка той же редакции — всегда с пояснением,
+        # но галка «Подтвердить без комментария» снимает и это требование.
+        comment_required = rule.requires_comment or rule.action == WorkflowAction.RESUBMIT
+        if comment_required and not normalized_comment and not allow_without_comment:
             raise DomainValidationError(_('Comment is required for this transition'))
 
         previous_approved_id: UUID | None = None

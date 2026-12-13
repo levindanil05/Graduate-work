@@ -467,7 +467,21 @@ a.stat-tile--link:focus-visible {
   padding: var(--space-3);
   margin: var(--space-3) 0;
   background: #f8fafc;
-  max-width: 560px;
+  width: 100%;
+  box-sizing: border-box;
+  container-type: inline-size;
+}
+
+.who-confirm-acting {
+  white-space: nowrap;
+}
+
+@container (max-width: 600px) {
+  .who-confirm-acting {
+    display: block;
+    margin-top: 0.15rem;
+    white-space: normal;
+  }
 }
 
 .who-confirm-details {
@@ -482,7 +496,6 @@ a.stat-tile--link:focus-visible {
 .who-confirm select,
 .who-confirm input[type="text"] {
   width: 100%;
-  max-width: 480px;
   padding: 0.4rem;
   box-sizing: border-box;
 }

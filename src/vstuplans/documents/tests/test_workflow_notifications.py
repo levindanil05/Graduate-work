@@ -89,8 +89,22 @@ class WorkflowNotificationTests(TestCase):
                 actor_user_id=self.developer.id,
                 target_status=VersionStatus.ON_REVIEW,
                 action_comment='',
-                allow_without_comment=True,
+                allow_without_comment=False,
             )
+
+    def test_same_revision_resubmit_with_allow_without_comment_checkbox(self):
+        self.version.status = 'needs_fix'
+        self.version.save(update_fields=['status'])
+        service = build_document_service()
+        service.transition_version_status(
+            version_id=self.version.id,
+            actor_user_id=self.developer.id,
+            target_status=VersionStatus.ON_REVIEW,
+            action_comment='',
+            allow_without_comment=True,
+        )
+        self.version.refresh_from_db()
+        self.assertEqual(self.version.status, 'on_review')
 
     def test_corrected_version_notifies_requester_on_submit(self):
         self._request_fix()
