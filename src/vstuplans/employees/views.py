@@ -19,6 +19,8 @@ from .services import (
     toggle_removal_vote,
     rename_employee,
     set_current_employee,
+    sole_account_applies,
+    sole_employee,
 )
 
 
@@ -60,6 +62,38 @@ def _employee_rows(account, current) -> list[dict]:
 @require_http_methods(['GET', 'POST'])
 def who_view(request: HttpRequest) -> HttpResponse:
     next_url = _safe_next(request)
+    if sole_account_applies(request.user):
+        # Единоличная учётка: сотрудник один и привязан к самой учётке.
+        # Есть — сразу дальше; ещё нет — упрощённая форма только с ФИО.
+        sole = sole_employee(request.user)
+        if sole is not None:
+            response = redirect(next_url)
+            set_current_employee(request, sole, response=response)
+            return response
+        if request.method == 'POST':
+            full_name = clean_full_name(request.POST.get('full_name', ''))
+            if full_name:
+                employee = get_or_create_employee(request.user, full_name)
+                response = redirect(next_url)
+                set_current_employee(request, employee, response=response)
+                messages.success(
+                    request,
+                    _('You are signed in as %(name)s') % {'name': employee.full_name},
+                )
+                return response
+            messages.error(request, _('Enter your full name.'))
+        return render(
+            request,
+            'employees/who.html',
+            {
+                'next_url': next_url,
+                'sole': True,
+                'recent': [],
+                'all_employees': [],
+                'current_employee': None,
+                'placeholder': FULL_NAME_PLACEHOLDER,
+            },
+        )
     if request.method == 'POST':
         employee_id = (request.POST.get('employee_id') or '').strip()
         full_name = clean_full_name(request.POST.get('full_name', ''))
@@ -84,6 +118,7 @@ def who_view(request: HttpRequest) -> HttpResponse:
         'employees/who.html',
         {
             'next_url': next_url,
+            'sole': False,
             'recent': recent_employees(request, limit=10),
             'all_employees': active_employees(request.user),
             'current_employee': current_employee_for_request(request),
@@ -96,6 +131,7 @@ def who_view(request: HttpRequest) -> HttpResponse:
 @require_http_methods(['GET', 'POST'])
 def employee_list_view(request: HttpRequest) -> HttpResponse:
     current = current_employee_for_request(request)
+    sole_mode = sole_account_applies(request.user)
     users_next = _safe_next(request)
     if request.method == 'POST':
         action = request.POST.get('action', '')
@@ -104,6 +140,15 @@ def employee_list_view(request: HttpRequest) -> HttpResponse:
             messages.error(request, _('Employee is not specified.'))
             return redirect('employees:list')
         employee = get_object_or_404(Employee, pk=emp_id, account=request.user)
+
+        if sole_mode and action in ('select', 'vote_remove', 'restore'):
+            # Единоличная учётка: переключаться и удалять некого и незачем,
+            # доступно только переименование ниже.
+            messages.error(
+                request,
+                _('This account has only one employee. Switching and removal are unavailable.'),
+            )
+            return redirect('employees:list')
 
         if action == 'select':
             if employee.is_deleted:
@@ -173,6 +218,7 @@ def employee_list_view(request: HttpRequest) -> HttpResponse:
         'employees/list.html',
         {
             'rows': _employee_rows(request.user, current),
+            'sole': sole_mode,
             'current_employee': current,
             'threshold': removal_vote_threshold(),
             'placeholder': FULL_NAME_PLACEHOLDER,

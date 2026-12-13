@@ -9,10 +9,12 @@
     <thead>
         <tr>
             <th>ФИО</th>
+            {% if not sole %}
             <th>Последний выбор</th>
             <th></th>
+            {% endif %}
             <th>Переименовать</th>
-            <th></th>
+            {% if not sole %}<th></th>{% endif %}
         </tr>
     </thead>
     <tbody>
@@ -24,6 +26,7 @@
                 {% if row.is_current %}<span class="hint-text">(это вы)</span>{% endif %}
                 {% if row.is_deleted %}<span class="hint-text">— удалён из списка</span>{% endif %}
             </td>
+            {% if not sole %}
             <td>{{ emp.last_used_at|date:"d.m.Y H:i"|default:"—" }}</td>
             <td>
                 {% if not row.is_deleted %}
@@ -42,6 +45,7 @@
                 </form>
                 {% endif %}
             </td>
+            {% endif %}
             <td>
                 <form method="post" class="inline-form">
                     {% csrf_token %}
@@ -51,6 +55,7 @@
                     <button type="submit" class="btn btn-ghost btn-sm">Сохранить</button>
                 </form>
             </td>
+            {% if not sole %}
             <td>
                 {% if not row.is_deleted or row.voted_by_current %}
                 <form method="post" class="inline-form">
@@ -69,15 +74,18 @@
                 </form>
                 {% endif %}
             </td>
+            {% endif %}
         </tr>
         {% endwith %}
         {% empty %}
-        <tr><td colspan="5">Сотрудников пока нет. <a href="{% url 'employees:who' %}">Представиться</a></td></tr>
+        <tr><td colspan="{% if sole %}2{% else %}5{% endif %}">Сотрудников пока нет. <a href="{% url 'employees:who' %}">Представиться</a></td></tr>
         {% endfor %}
     </tbody>
 </table>
 
+{% if not sole %}
 <p class="hint-text">
     Удаление из списка требует {{ threshold }} голосов разных сотрудников. Повторный клик по крестику снимает ваш голос. Удалённый сотрудник не исчезает из истории действий.
 </p>
+{% endif %}
 {% endblock %}

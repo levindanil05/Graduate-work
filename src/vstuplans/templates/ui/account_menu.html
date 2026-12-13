@@ -19,6 +19,9 @@
             {% endif %}
         </summary>
         <div class="account-panel">
+            {% if account_sole %}
+            <a href="{% url 'employees:list' %}">Настройки профиля</a>
+            {% else %}
             <details class="account-submenu">
                 <summary>Сотрудники</summary>
                 <div class="account-flyout">
@@ -43,6 +46,7 @@
                     </div>
                 </div>
             </details>
+            {% endif %}
             <a href="{% url 'notifications:list' %}">Уведомления{% if unread_notifications %} ({{ unread_notifications }}){% endif %}</a>
             <a href="{% url 'feedback:my_list' %}">Мои обращения</a>
             <a href="{% feedback_create_url %}">Написать в поддержку</a>

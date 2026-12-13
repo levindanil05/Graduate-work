@@ -56,6 +56,38 @@ class Employee(models.Model):
         self.save(update_fields=['last_used_at'])
 
 
+class DepartmentAccountProfile(models.Model):
+    """Профиль учётки подразделения: сколько сотрудников внутри неё.
+
+    Учётка называется по роли/подразделению организации, а конкретные
+    люди записываются внутри неё сотрудниками (``Employee``). Если
+    сотрудников несколько — действует полный сценарий представления
+    («Кто вы?», список, голоса за удаление). Если сотрудников один
+    («единоличная» учётка) — единственный сотрудник привязывается
+    серверно к самой учётке и не зависит от сессии/браузера.
+    """
+
+    account = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='department_profile',
+        verbose_name='Учётка подразделения',
+    )
+    many_employees = models.BooleanField(
+        default=True,
+        verbose_name='Подразделение с несколькими сотрудниками',
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Создан')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='Обновлён')
+
+    class Meta:
+        verbose_name = 'Профиль учётки подразделения'
+        verbose_name_plural = 'Профили учёток подразделений'
+
+    def __str__(self) -> str:
+        return f'{self.account} — {"несколько сотрудников" if self.many_employees else "один сотрудник"}'
+
+
 class EmployeeRemovalVote(models.Model):
     """Голос сотрудника за удаление коллеги из списка подразделения."""
 

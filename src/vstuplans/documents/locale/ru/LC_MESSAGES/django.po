@@ -513,3 +513,9 @@ msgstr "Сотрудник возвращён в список. Голосов з
 
 msgid "Your removal vote has been withdrawn."
 msgstr "Ваш голос за удаление снят."
+
+msgid "Enter your full name."
+msgstr "Введите своё ФИО."
+
+msgid "This account has only one employee. Switching and removal are unavailable."
+msgstr "У этой учётки один сотрудник. Переключение и удаление недоступны."

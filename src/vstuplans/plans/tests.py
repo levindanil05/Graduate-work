@@ -16,6 +16,7 @@ from documents.factory import build_document_service
 from documents.models import Document, DocumentVersion, DiscussionMessage
 from documents.services import UploadRequest
 from documents.workflow_rules import TransitionRule
+from employees.models import DepartmentAccountProfile
 from employees.services import get_or_create_employee
 from helpcenter.views import process_diagram_context
 from plans.next_step import next_step_hint
@@ -131,6 +132,21 @@ class EmployeeAttributionViewTests(TestCase):
         self.assertEqual(message.author_employee.full_name, 'Второй Второй Второйович')
         self.assertEqual(message.author_name, 'Второй Второй Второйович')
         self.assertEqual(message.author_account_label, self.user.username)
+
+    def test_sole_account_discussion_without_employee_fields(self):
+        # Единоличная учётка: сотрудник привязан серверно, представлять себя
+        # не нужно — сообщение пишется на единственного сотрудника.
+        sole = get_or_create_employee(self.user, 'Единоличный Автор Авторович')
+        DepartmentAccountProfile.objects.create(account=self.user, many_employees=False)
+        self.client.force_login(self.user)
+        response = self.client.post(
+            f"{reverse('plans:document_detail', args=[self.document.id])}?tab=discussion",
+            {'action': 'discussion', 'message': 'Сообщение единоличного'},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn('/employees/', response.url)
+        message = DiscussionMessage.objects.get()
+        self.assertEqual(message.author_employee_id, sole.pk)
 
 
 class UploadAttributionTests(TestCase):

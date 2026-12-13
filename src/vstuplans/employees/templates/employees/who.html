@@ -5,6 +5,23 @@
 {% block content %}
 {% include "ui/page_title.html" with title="Кто вы?" subtitle="Представитесь, чтобы действия записывались от вашего имени" %}
 
+{% if sole %}
+<p class="hint-text">
+    У этой учётки один сотрудник. Укажите своё ФИО один раз — дальше оно
+    будет определяться автоматически при входе с любой машины.
+</p>
+<form method="post" class="form-stack">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <p>
+        <label for="id_who_full_name">Ваше ФИО</label>
+        <input type="text" id="id_who_full_name" name="full_name" placeholder="{{ placeholder }}" autocomplete="name" required>
+    </p>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Представиться</button>
+    </div>
+</form>
+{% else %}
 {% if recent %}
 <h2>Недавние в этом браузере</h2>
 <form method="post" class="form-stack">
@@ -49,4 +66,5 @@
         <a class="btn btn-ghost" href="{% url 'employees:list' %}">Все сотрудники</a>
     </div>
 </form>
+{% endif %}
 {% endblock %}

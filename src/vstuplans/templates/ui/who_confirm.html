@@ -1,6 +1,25 @@
 {% if user.is_authenticated and not user.is_superuser %}
 <div class="who-confirm">
     <p><strong>Кто выполняет это действие?</strong></p>
+    {% if account_sole %}
+    {% if current_employee %}
+    <p class="hint-text">
+        Действие запишется не только от имени учётки подразделения
+        ({{ current_account_label }}), но и от вашего имени:
+        <strong>{{ current_employee.full_name }}</strong>
+    </p>
+    {% else %}
+    <p class="hint-text">
+        Укажите своё ФИО один раз — у этой учётки один сотрудник,
+        дальше оно будет определяться автоматически.
+    </p>
+    <p>
+        <label for="id_acting_employee_name">Ваше ФИО</label>
+        <input type="text" id="id_acting_employee_name" name="acting_employee_name"
+               placeholder="Феоктистов Владилен Никонорович" autocomplete="name">
+    </p>
+    {% endif %}
+    {% else %}
     <p class="hint-text">
         Действие запишется не только от имени учётки подразделения
         ({{ current_account_label }}), но и от вашего имени.
@@ -19,5 +38,6 @@
         <input type="text" id="id_acting_employee_name" name="acting_employee_name"
                placeholder="Феоктистов Владилен Никонорович" autocomplete="name">
     </p>
+    {% endif %}
 </div>
 {% endif %}

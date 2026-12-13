@@ -7,7 +7,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from .models import Employee, EmployeeRemovalVote
+from .models import DepartmentAccountProfile, Employee, EmployeeRemovalVote
 
 SESSION_EMPLOYEE_ID = 'employee_id'
 RECENT_COOKIE = 'recent_employee_ids'
@@ -35,6 +35,42 @@ def active_employees(account) -> list[Employee]:
     return list(
         Employee.objects.filter(account=account, deleted_at__isnull=True).order_by('full_name')
     )
+
+
+def department_profile(account) -> DepartmentAccountProfile | None:
+    if account is None:
+        return None
+    return DepartmentAccountProfile.objects.filter(account=account).first()
+
+
+def is_multi_employee_account(account) -> bool:
+    """Учётка с несколькими сотрудниками (признак в профиле учётки).
+
+    Профиля нет — учётка новая или ещё не отмеченная администратором:
+    безопасное значение ``True``, работает полный сценарий представления.
+    """
+    profile = department_profile(account)
+    return True if profile is None else profile.many_employees
+
+
+def sole_employee(account) -> Employee | None:
+    """Единственный сотрудник единоличной учётки (привязка серверная, без сессии).
+
+    Действует только когда признак снят и активных сотрудников ровно один.
+    Если активных больше одного (признак снят ошибочно) — ``None``: вызывающий
+    откатывается к обычному сессионному выбору, люди не прячутся.
+    """
+    if account is None or is_multi_employee_account(account):
+        return None
+    employees = active_employees(account)
+    return employees[0] if len(employees) == 1 else None
+
+
+def sole_account_applies(account) -> bool:
+    """Единоличный режим реально применяется: признак снят и активных не больше одного."""
+    if account is None or is_multi_employee_account(account):
+        return False
+    return len(active_employees(account)) <= 1
 
 
 def get_employee_by_name(account, full_name: str) -> Employee | None:
@@ -145,6 +181,12 @@ def current_employee_for_request(request) -> Employee | None:
     user = getattr(request, 'user', None)
     if not user or not user.is_authenticated:
         return None
+    # Единоличная учётка: сотрудник привязан к самой учётке в БД и не зависит
+    # от сессии/браузера — с другой машины тот же человек подхватывается сам.
+    sole = sole_employee(user)
+    if sole is not None:
+        request.employee = sole
+        return sole
     employee_id = request.session.get(SESSION_EMPLOYEE_ID) if hasattr(request, 'session') else None
     if not employee_id:
         return None
@@ -242,6 +284,11 @@ def resolve_acting_employee(request, response=None) -> Employee | None:
     user = getattr(request, 'user', None)
     if not user or not user.is_authenticated:
         return None
+    # Единоличная учётка: всегда единственный сотрудник, чужие ФИО из формы
+    # игнорируем, чтобы случайно не создать второго.
+    sole = sole_employee(user)
+    if sole is not None:
+        return set_current_employee(request, sole, response=response)
     if user.is_superuser:
         return current_employee_for_request(request)
 
