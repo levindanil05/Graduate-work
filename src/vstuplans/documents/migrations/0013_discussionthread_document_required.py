@@ -1,6 +1,3 @@
-# После RunPython в 0011 поле document уже заполнено. Отдельная миграция нужна,
-# чтобы PostgreSQL применил ALTER TABLE после commit, а не в той же транзакции,
-# где были UPDATE/DELETE (ошибка «pending trigger events»).
 from django.db import migrations, models
 import django.db.models.deletion
 
@@ -8,7 +5,7 @@ import django.db.models.deletion
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('documents', '0011_parent_delete_and_document_chat'),
+        ('documents', '0012_merge_threads_and_seed_notices'),
     ]
 
     operations = [
