@@ -135,14 +135,4 @@ class Migration(migrations.Migration):
             field=models.BooleanField(default=False, verbose_name='Служебное'),
         ),
         migrations.RunPython(merge_threads_and_seed_notices, noop),
-        migrations.AlterField(
-            model_name='discussionthread',
-            name='document',
-            field=models.OneToOneField(
-                on_delete=django.db.models.deletion.CASCADE,
-                related_name='discussion_thread',
-                to='documents.document',
-                verbose_name='Документ',
-            ),
-        ),
     ]
