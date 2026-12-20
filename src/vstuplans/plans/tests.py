@@ -361,3 +361,149 @@ class CompanionRedirectTests(TestCase):
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, self._companions_tab_url())
+
+
+class HeaderChatAndPrintedFormTests(TestCase):
+    def setUp(self):
+        for role in Role:
+            Group.objects.get_or_create(name=role.value)
+        self.admin = User.objects.create_user(
+            username='formadmin', password='x', is_staff=True, is_superuser=True
+        )
+        self.admin.groups.add(Group.objects.get(name=Role.ADMINISTRATOR.value))
+        self.employee = get_or_create_employee(self.admin, 'Денисов Михаил Евгеньевич')
+        self.client.force_login(self.admin)
+        self.primary = Document.objects.create(document_type='plx', canonical_name='plan_form.plx')
+        self.version = DocumentVersion.objects.create(
+            document=self.primary, status='new', version_number=1,
+            source_filename='plan_form.plx', storage_key='fk1', content_hash='fh1',
+        )
+        self.primary.current_version = self.version
+        self.primary.save(update_fields=['current_version'])
+
+    def _bind_form(self) -> Document:
+        companion = Document.objects.create(document_type='printed_form', canonical_name='form.pdf')
+        version = DocumentVersion.objects.create(
+            document=companion, status='new', version_number=1,
+            source_filename='form.pdf', storage_key='form-k1', content_hash='form-h1',
+            created_by_user_id=self.admin.id,
+        )
+        companion.current_version = version
+        companion.save(update_fields=['current_version'])
+        bind_companion(
+            companion=companion, primary=self.primary,
+            slot_code='printed_form', target_version=self.version,
+        )
+        return companion
+
+    def test_header_has_no_home_link(self):
+        response = self.client.get(reverse('plans:plan_list'))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, '>Главная</a>')
+        self.assertContains(response, 'Реестр планов')
+
+    def test_chat_caption_and_mirrored_meta(self):
+        other_user = User.objects.create_user(username='otherform', password='x')
+        other = get_or_create_employee(other_user, 'Иванов Иван Иванович')
+        service = build_document_service()
+        service.add_discussion_message(
+            version_id=self.version.id,
+            author_user_id=other_user.id,
+            message='Чужое сообщение',
+            author_employee_id=other.pk,
+        )
+        service.add_discussion_message(
+            version_id=self.version.id,
+            author_user_id=self.admin.id,
+            message='Своё сообщение',
+            author_employee_id=self.employee.pk,
+        )
+        self.client.post(reverse('employees:who'), {'full_name': self.employee.full_name, 'next': '/'})
+        response = self.client.get(
+            reverse('plans:document_detail', args=[self.primary.id]) + '?tab=discussion'
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Отправить: Ctrl+Enter')
+        html = response.content.decode()
+        other_at = html.find('Чужое сообщение')
+        mine_at = html.find('Своё сообщение')
+        other_meta = html[max(0, other_at - 500):other_at]
+        mine_meta = html[max(0, mine_at - 500):mine_at]
+        self.assertLess(other_meta.find('редакция №1'), other_meta.find('Иванов Иван Иванович'))
+        self.assertLess(mine_meta.find('Денисов Михаил Евгеньевич'), mine_meta.find('редакция №1'))
+        self.assertIn('is-mine', mine_meta)
+
+    def test_second_upload_becomes_new_edition(self):
+        companion = self._bind_form()
+        page = self.client.get(reverse('plans:document_detail', args=[self.primary.id]) + '?tab=companions')
+        self.assertContains(page, 'Загрузить новую редакцию')
+        self.assertContains(page, 'Удалить')
+        response = self.client.post(
+            f"{reverse('plans:upload_companion', args=[self.primary.id])}?slot=printed_form&version_id={self.version.id}",
+            {'companion_file': SimpleUploadedFile('form2.pdf', b'%PDF-1.4-second', content_type='application/pdf')},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, f"{reverse('plans:document_detail', args=[self.primary.id])}?tab=companions")
+        companion.refresh_from_db()
+        self.assertEqual(companion.versions.count(), 2)
+        self.assertEqual(Document.objects.filter(document_type='printed_form').count(), 1)
+        self.assertTrue(
+            DocumentRelation.objects.filter(source_document=companion, is_current=True).exists()
+        )
+
+    def test_delete_moves_form_to_trash_and_frees_slot(self):
+        companion = self._bind_form()
+        relation = DocumentRelation.objects.get(source_document=companion, is_current=True)
+        confirm = self.client.get(
+            reverse('plans:delete_companion', args=[self.primary.id, relation.id])
+        )
+        self.assertEqual(confirm.status_code, 200)
+        self.assertContains(confirm, 'перемещён в корзину')
+        response = self.client.post(
+            reverse('plans:delete_companion', args=[self.primary.id, relation.id])
+        )
+        self.assertEqual(response.status_code, 302)
+        companion.current_version.refresh_from_db()
+        relation.refresh_from_db()
+        self.assertEqual(companion.current_version.status, VersionStatus.TRASHED.value)
+        self.assertFalse(relation.is_current)
+
+        again = self.client.post(
+            f"{reverse('plans:upload_companion', args=[self.primary.id])}?slot=printed_form&version_id={self.version.id}",
+            {'companion_file': SimpleUploadedFile('form-new.pdf', b'%PDF-1.4-new', content_type='application/pdf')},
+        )
+        self.assertEqual(again.status_code, 302)
+        self.assertEqual(
+            DocumentRelation.objects.filter(target_document=self.primary, is_current=True).count(),
+            1,
+        )
+
+        service = build_document_service()
+        service.transition_version_status(
+            version_id=companion.current_version_id,
+            actor_user_id=self.admin.id,
+            target_status=VersionStatus.NEW,
+            action_comment='',
+            allow_without_comment=True,
+        )
+        relation.refresh_from_db()
+        self.assertFalse(relation.is_current)
+        self.assertFalse(
+            DocumentRelation.objects.filter(source_document=companion, is_current=True).exists()
+        )
+
+    def test_restore_reattaches_when_slot_free(self):
+        companion = self._bind_form()
+        relation = DocumentRelation.objects.get(source_document=companion, is_current=True)
+        self.client.post(reverse('plans:delete_companion', args=[self.primary.id, relation.id]))
+        service = build_document_service()
+        service.transition_version_status(
+            version_id=companion.current_version_id,
+            actor_user_id=self.admin.id,
+            target_status=VersionStatus.NEW,
+            action_comment='',
+            allow_without_comment=True,
+        )
+        self.assertTrue(
+            DocumentRelation.objects.filter(source_document=companion, is_current=True).exists()
+        )

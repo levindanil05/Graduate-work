@@ -732,8 +732,10 @@ class DocumentApplicationService:
             )
             if target_status == VersionStatus.TRASHED:
                 self._cascade_trash_companions(document.id, actor_user_id, actor_employee_id)
+                self._unbind_trashed_companion(document.id)
             elif rule.action == WorkflowAction.RESTORE:
                 self._cascade_restore_companions(document.id, actor_user_id, actor_employee_id)
+                self._reattach_restored_companion(document.id)
 
         if target_status == VersionStatus.APPROVED:
             try:
@@ -1293,6 +1295,27 @@ class DocumentApplicationService:
                 created_at=datetime.now(),
             )
         )
+
+    def _unbind_trashed_companion(self, document_id: UUID) -> None:
+        from documents.models import Document as OrmDocument
+        from documents.relations import current_relation_for_companion, unbind_companion
+
+        document = OrmDocument.objects.filter(pk=document_id).first()
+        if document is None:
+            return
+        relation = current_relation_for_companion(document)
+        if relation is None or relation.trashed_with_primary:
+            return
+        unbind_companion(relation)
+
+    def _reattach_restored_companion(self, document_id: UUID) -> None:
+        from documents.models import Document as OrmDocument
+        from documents.relations import reattach_companion_if_slot_free
+
+        document = OrmDocument.objects.filter(pk=document_id).first()
+        if document is None:
+            return
+        reattach_companion_if_slot_free(document)
 
     def _cascade_trash_companions(self, primary_id: UUID, actor_user_id: int, actor_employee_id: int | None) -> None:
         from documents.document_types import slot_for

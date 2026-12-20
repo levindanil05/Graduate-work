@@ -205,9 +205,15 @@
         {% else %}
         <div class="discussion-msg{% if row.mine %} is-mine{% endif %}">
             <div>
+                {% if row.mine %}
+                {% include "ui/employee_name.html" with name=row.message.author_name account_label=row.message.author_account_label inline=True %}
+                {% if row.version_number %} · редакция №{{ row.version_number }}{% endif %}
+                · <small>{{ row.message.created_at|date:"H:i" }}</small>
+                {% else %}
                 <small>{{ row.message.created_at|date:"H:i" }}</small>
                 {% if row.version_number %} · редакция №{{ row.version_number }}{% endif %}
                 · {% include "ui/employee_name.html" with name=row.message.author_name account_label=row.message.author_account_label inline=True %}
+                {% endif %}
             </div>
             <div>{{ row.message.message }}</div>
         </div>
@@ -217,11 +223,12 @@
     {% endfor %}
     </div>
     {% if can_edit %}
-    <form method="post" style="margin-top:1rem">
+    <form method="post" id="discussion-form" style="margin-top:1rem">
         {% csrf_token %}
         <input type="hidden" name="action" value="discussion">
         {% include "ui/who_confirm.html" with action_text="Комментарий будет отправлен от имени:" %}
-        <textarea name="message" rows="3" style="width:100%" required placeholder="Сообщение обсуждения"></textarea>
+        <textarea name="message" id="discussion-message" rows="3" style="width:100%" required placeholder="Сообщение обсуждения"></textarea>
+        <p class="hint-text">Отправить: Ctrl+Enter</p>
         <button type="submit" class="btn">Отправить</button>
     </form>
     {% endif %}
@@ -229,6 +236,15 @@
     (function () {
         var feed = document.getElementById('discussion-feed');
         if (feed) feed.scrollTop = feed.scrollHeight;
+        var form = document.getElementById('discussion-form');
+        var field = document.getElementById('discussion-message');
+        if (!form || !field) return;
+        field.addEventListener('keydown', function (event) {
+            if (event.key !== 'Enter' || !event.ctrlKey) return;
+            event.preventDefault();
+            if (!field.value.trim()) return;
+            form.requestSubmit();
+        });
     })();
     </script>
 {% else %}
@@ -334,6 +350,9 @@
                     {% if slot_row.can_view and view.companion.current_version %}
                     <a href="{% url 'plans:download_current' view.companion.id %}">Скачать</a>
                     {% endif %}
+                    {% if slot_row.can_update %}
+                    <a href="{% url 'plans:delete_companion' document.id view.relation.id %}">Удалить</a>
+                    {% endif %}
                 </td>
             </tr>
             {% endfor %}
@@ -343,7 +362,11 @@
     <p>Пока нет привязанных документов.</p>
     {% endif %}
     <div class="toolbar">
-        {% if slot_row.can_create %}
+        {% if slot_row.replace_companion_id %}
+        <a class="btn btn-primary" href="{% url 'plans:upload_companion_version' slot_row.replace_companion_id %}">
+            Загрузить новую редакцию
+        </a>
+        {% elif slot_row.can_create %}
         <a class="btn btn-primary"
            href="{% url 'plans:upload_companion' document.id %}?slot={{ slot_row.slot.code }}{% if current_version %}&version_id={{ current_version.id }}{% endif %}">
             Загрузить

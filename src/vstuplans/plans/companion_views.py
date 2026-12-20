@@ -33,10 +33,12 @@ from documents.models import Document, DocumentRelation, DocumentVersion
 from documents.relations import (
     bind_companion,
     current_relation_for_companion,
+    current_relation_on_slot,
     documents_of_type,
     list_companions_for_primary,
     orphan_companion_queryset,
     rebind_companion,
+    unbind_companion,
 )
 from documents.services import DomainValidationError, UploadRequest
 
@@ -161,6 +163,15 @@ def upload_companion(request: HttpRequest, document_id: UUID) -> HttpResponse:
             messages.error(request, 'Нет редакции учебного плана для привязки.')
             return redirect(_primary_companions_url(primary.id))
 
+    occupied = None
+    if slot.cardinality in {'0..1', '1'}:
+        occupied = current_relation_on_slot(primary, slot.code, target_version)
+    if occupied is not None:
+        if not user_can_update_of_type(request.user.pk, slot.code):
+            raise PermissionDenied('Недостаточно прав для загрузки новой редакции')
+        if request.method == 'GET':
+            return redirect('plans:upload_companion_version', document_id=occupied.source_document_id)
+
     if request.method == 'POST':
         uploaded = request.FILES.get('companion_file')
         if not uploaded:
@@ -186,6 +197,23 @@ def upload_companion(request: HttpRequest, document_id: UUID) -> HttpResponse:
         acting = resolve_acting_employee(request)
         service = build_document_service()
         try:
+            if occupied is not None:
+                service.upload_new_version(
+                    occupied.source_document_id,
+                    UploadRequest(
+                        user_id=request.user.pk,
+                        document_type=slot.code,
+                        file_path=tmp_path,
+                        source_filename=(uploaded.name or 'file').replace('\\', '/'),
+                        change_comment=request.POST.get('change_comment', ''),
+                        skip_filename_check=True,
+                        link_source_as_alias=True,
+                        employee_id=acting.pk if acting else None,
+                        original_filename=Path(uploaded.name or 'file').name,
+                    ),
+                )
+                messages.success(request, 'Новая редакция загружена.')
+                return redirect(_primary_companions_url(primary.id))
             result = service.upload_new_document(
                 UploadRequest(
                     user_id=request.user.pk,
@@ -389,6 +417,61 @@ def document_type_list(request: HttpRequest, type_code: str) -> HttpResponse:
     )
 
 
+@login_required
+@require_http_methods(['GET', 'POST'])
+def delete_companion(request: HttpRequest, document_id: UUID, relation_id: UUID) -> HttpResponse:
+    primary = get_object_or_404(Document, pk=document_id)
+    relation = get_object_or_404(
+        DocumentRelation.objects.select_related(
+            'source_document',
+            'source_document__current_version',
+        ),
+        pk=relation_id,
+        target_document=primary,
+        is_current=True,
+    )
+    companion = relation.source_document
+    if not user_can_update_of_type(request.user.pk, companion.document_type):
+        raise PermissionDenied('Недостаточно прав для удаления этого документа')
+
+    if request.method == 'GET':
+        return render(
+            request,
+            'plans/delete_companion_confirm.html',
+            {
+                'primary': primary,
+                'companion': companion,
+                'relation': relation,
+                'slot_label': label_for(companion.document_type),
+            },
+        )
+
+    current = companion.current_version
+    if current is None:
+        unbind_companion(relation)
+        messages.success(request, 'Документ отвязан.')
+        return redirect(_primary_companions_url(primary.id))
+
+    from employees.services import resolve_acting_employee
+    from documents.entities import VersionStatus
+
+    acting = resolve_acting_employee(request)
+    service = build_document_service()
+    try:
+        service.transition_version_status(
+            version_id=current.id,
+            actor_user_id=request.user.pk,
+            target_status=VersionStatus.TRASHED,
+            action_comment='',
+            allow_without_comment=True,
+            actor_employee_id=acting.pk if acting else None,
+        )
+        messages.success(request, 'Документ перемещён в корзину.')
+    except DomainValidationError as exc:
+        messages.error(request, str(exc))
+    return redirect(_primary_companions_url(primary.id))
+
+
 def companion_slots_context(primary: Document, user_id: int | None) -> list[dict]:
     """Данные слотов для карточки главного документа."""
     views = list_companions_for_primary(primary, version=primary.current_version)
@@ -408,6 +491,13 @@ def companion_slots_context(primary: Document, user_id: int | None) -> list[dict
         can_rebind = False
         if can_update and slot.anchor == 'edition':
             can_rebind, _ = _slot_rebind_state(primary, slot.code)
+        replace_companion_id = None
+        if can_update and slot.cardinality in {'0..1', '1'}:
+            for view in by_slot.get(slot.code, []):
+                if slot.anchor == 'edition' and view.relation.target_version_id != primary.current_version_id:
+                    continue
+                replace_companion_id = view.companion.id
+                break
         slots.append(
             {
                 'slot': slot,
@@ -418,6 +508,7 @@ def companion_slots_context(primary: Document, user_id: int | None) -> list[dict
                 'can_update': can_update,
                 'can_rebind': can_rebind,
                 'can_view': can_view,
+                'replace_companion_id': replace_companion_id,
             }
         )
     return slots

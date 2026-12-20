@@ -657,15 +657,17 @@ a.stat-tile--link:focus-visible {
   border-left: 3px solid var(--color-border);
   padding: 0.5rem 0.75rem;
   margin: 0.5rem 0;
+  width: fit-content;
   max-width: 80%;
   background: #fff;
+  text-align: left;
 }
 
 .discussion-msg.is-mine {
   margin-left: auto;
   border-left: 0;
   border-right: 3px solid var(--color-primary);
-  text-align: left;
+  text-align: right;
 }
 
 .explanation-box textarea {

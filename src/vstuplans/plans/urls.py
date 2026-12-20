@@ -52,4 +52,9 @@ urlpatterns = [
         companion_views.rebind_companion_view,
         name='rebind_companion',
     ),
+    path(
+        'doc/<uuid:document_id>/companions/<uuid:relation_id>/delete/',
+        companion_views.delete_companion,
+        name='delete_companion',
+    ),
 ]

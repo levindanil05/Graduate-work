@@ -240,6 +240,46 @@ def _move_companion_upload_notice(companion: Document, primary: Document) -> Non
     notice.save(update_fields=['thread', 'message', 'updated_at'])
 
 
+def current_relation_on_slot(
+    primary: Document,
+    slot_code: str,
+    target_version: DocumentVersion | None,
+) -> DocumentRelation | None:
+    qs = DocumentRelation.objects.filter(
+        target_document=primary,
+        slot_code=slot_code,
+        is_current=True,
+    ).select_related('source_document', 'source_document__current_version')
+    if target_version is None:
+        qs = qs.filter(target_version__isnull=True)
+    else:
+        qs = qs.filter(target_version=target_version)
+    return qs.first()
+
+
+def reattach_companion_if_slot_free(companion: Document) -> None:
+    """После восстановления вернуть форму на прежнюю редакцию, если слот свободен."""
+    if current_relation_for_companion(companion) is not None:
+        return
+    relation = (
+        DocumentRelation.objects.filter(source_document=companion)
+        .select_related('target_document', 'target_version')
+        .order_by('-updated_at')
+        .first()
+    )
+    if relation is None:
+        return
+    try:
+        bind_companion(
+            companion=companion,
+            primary=relation.target_document,
+            slot_code=relation.slot_code,
+            target_version=relation.target_version,
+        )
+    except DomainValidationError:
+        return
+
+
 def current_relation_for_companion(companion: Document) -> DocumentRelation | None:
     return (
         DocumentRelation.objects.filter(source_document=companion, is_current=True)
