@@ -14,7 +14,7 @@
 <p class="breadcrumbs">
     {% if related_to %}
     <a href="{% url 'plans:plan_list' %}">Учебные планы</a>
-    · <a href="{% url 'plans:document_detail' related_to.target_document_id %}">{{ related_to.target_document.canonical_name }}</a>
+    · <a href="{% url 'plans:document_detail' related_to.target_document_id %}">{{ related_to.target_document.canonical_name }}{% if related_to.target_version %}: редакция {{ related_to.target_version.version_number }}{% endif %}</a>
     {% elif document.document_type == 'plx' %}
     <a href="{% url 'plans:plan_list' %}">Учебные планы</a>
     {% else %}
@@ -35,18 +35,6 @@
     · Редакция {{ current_version.version_number }}{% if versions and current_version.version_number == versions.0.version_number %} (последняя){% endif %}
     {% endif %}
 </div>
-
-{% if related_to %}
-<p class="related-to">
-    Относится к:
-    <a href="{% url 'plans:document_detail' related_to.target_document_id %}">
-        {{ related_to.target_document.canonical_name }}
-    </a>
-    {% if related_to.target_version %}
-    · редакция {{ related_to.target_version.version_number }}
-    {% endif %}
-</p>
-{% endif %}
 
 <nav class="tabs" aria-label="Разделы документа">
     <a href="?tab=status" class="{% if tab == 'status' %}active{% endif %}">Статус</a>

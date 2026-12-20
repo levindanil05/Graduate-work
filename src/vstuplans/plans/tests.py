@@ -475,6 +475,8 @@ class HeaderChatAndPrintedFormTests(TestCase):
             reverse('plans:document_detail', args=[self.primary.id]),
         )
         self.assertNotContains(companion_page, 'Все документы этого вида')
+        self.assertNotContains(companion_page, 'Относится к:')
+        self.assertContains(companion_page, f'>{self.primary.canonical_name}: редакция 1</a>')
         plan_page = self.client.get(reverse('plans:document_detail', args=[self.primary.id]))
         self.assertContains(plan_page, 'Реквизиты плана')
         self.assertNotContains(plan_page, '← К учебному плану')

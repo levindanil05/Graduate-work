@@ -605,10 +605,6 @@ a.stat-tile--link:focus-visible {
   margin: 0 0 1rem;
 }
 
-.related-to {
-  margin: 0 0 1rem;
-}
-
 .tabs {
   display: flex;
   gap: 0.5rem;
