@@ -362,9 +362,9 @@ YANDEX_DISK_MIKE_RW_BASE_PATH = os.getenv('YANDEX_DISK_MIKE_RW_BASE_PATH') or '/
 # Trash retention
 # ---------------------------------------------------------------------------
 
-# Виды документов. Новый простой вид (файл + редакции + общее согласование)
-# добавляется записью сюда, без правки кода. Ключи naming_strategy и
-# metadata_extractor должны существовать в documents.document_types.
+# Запасной реестр видов. Рабочий реестр — таблица видов в админке.
+# Эта запись используется, только если таблица видов пуста.
+# Ключи naming_strategy и metadata_extractor должны существовать в documents.document_types.
 DOCUMENT_TYPES = [
     {
         'code': 'plx',

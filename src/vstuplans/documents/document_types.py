@@ -139,7 +139,7 @@ def _raw_config() -> list[dict]:
     return list(configured)
 
 
-def list_specs() -> list[DocumentTypeSpec]:
+def _specs_from_settings() -> list[DocumentTypeSpec]:
     specs: list[DocumentTypeSpec] = []
     for item in _raw_config():
         extractor = item.get('metadata_extractor') or None
@@ -158,6 +158,64 @@ def list_specs() -> list[DocumentTypeSpec]:
             )
         )
     return specs
+
+
+def _specs_from_db() -> list[DocumentTypeSpec] | None:
+    """Записи видов в базе. None — таблицы ещё нет или она пуста."""
+    from django.db.utils import OperationalError, ProgrammingError
+
+    try:
+        from documents.lifecycle import profile_from_record
+        from documents.models import DocumentKind, DocumentLifecycleProfile
+    except Exception:  # noqa: BLE001 - приложения ещё не готовы
+        return None
+
+    try:
+        kinds = list(DocumentKind.objects.prefetch_related('slots').order_by('position', 'code'))
+    except (OperationalError, ProgrammingError):
+        return None
+    if not kinds:
+        return None
+
+    profiles = {
+        row.document_type: row
+        for row in DocumentLifecycleProfile.objects.prefetch_related('statuses', 'transitions')
+    }
+    specs: list[DocumentTypeSpec] = []
+    for kind in kinds:
+        profile = profiles.get(kind.code)
+        lifecycle = profile_from_record(profile) if profile is not None else None
+        extractor = (kind.metadata_extractor or '').strip() or None
+        label = kind.label
+        plural = (kind.label_plural or '').strip() or label
+        specs.append(
+            DocumentTypeSpec(
+                code=kind.code,
+                label=label,
+                label_plural=plural,
+                file_extensions=tuple(kind.file_extensions or ()),
+                naming_strategy=kind.naming_strategy or 'filename',
+                metadata_extractor=extractor,
+                companions=tuple(
+                    CompanionSlot(
+                        code=slot.code,
+                        anchor=slot.anchor or 'document',
+                        cardinality=slot.cardinality or '0..n',
+                        generator=slot.generator or None,
+                    )
+                    for slot in kind.slots.all()
+                ),
+                lifecycle=lifecycle,
+            )
+        )
+    return specs
+
+
+def list_specs() -> list[DocumentTypeSpec]:
+    stored = _specs_from_db()
+    if stored is not None:
+        return stored
+    return _specs_from_settings()
 
 
 def get_spec(code: str) -> DocumentTypeSpec:

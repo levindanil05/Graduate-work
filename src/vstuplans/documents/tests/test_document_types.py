@@ -75,26 +75,76 @@ class DocumentTypeRegistryTests(TestCase):
         os.write(fd, b'memo body')
         os.close(fd)
         path = Path(name)
-        configured = [*settings.DOCUMENT_TYPES, MEMO_TYPE]
+        from documents.models import DocumentKind
+
+        DocumentKind.objects.create(
+            code='memo',
+            label='Служебная записка',
+            file_extensions=['.txt'],
+            naming_strategy='filename',
+        )
         try:
-            with override_settings(DOCUMENT_TYPES=configured):
-                self.assertTrue(is_known('memo'))
-                self.assertIsNone(build_metadata_extractor('memo'))
-                service = build_document_service()
-                result = service.upload_new_document(
-                    UploadRequest(
-                        user_id=user.id,
-                        document_type='memo',
-                        file_path=path,
-                        source_filename='Memo.TXT',
-                    )
+            self.assertTrue(is_known('memo'))
+            self.assertIsNone(build_metadata_extractor('memo'))
+            service = build_document_service()
+            result = service.upload_new_document(
+                UploadRequest(
+                    user_id=user.id,
+                    document_type='memo',
+                    file_path=path,
+                    source_filename='Memo.TXT',
                 )
-                document = Document.objects.get(pk=result.document_id)
-                version = DocumentVersion.objects.get(pk=result.version_id)
-                self.assertEqual(document.document_type, 'memo')
-                self.assertEqual(document.get_document_type_display(), 'Служебная записка')
-                self.assertEqual(document.canonical_name, 'memo.txt')
-                self.assertEqual(version.status, VersionStatus.NEW.value)
-                self.assertEqual(version.extracted_metadata, {})
+            )
+            document = Document.objects.get(pk=result.document_id)
+            version = DocumentVersion.objects.get(pk=result.version_id)
+            self.assertEqual(document.document_type, 'memo')
+            self.assertEqual(document.get_document_type_display(), 'Служебная записка')
+            self.assertEqual(document.canonical_name, 'memo.txt')
+            self.assertEqual(version.status, VersionStatus.NEW.value)
+            self.assertEqual(version.extracted_metadata, {})
         finally:
             path.unlink(missing_ok=True)
+
+    def test_settings_registry_used_when_kinds_table_is_empty(self):
+        from documents.models import DocumentKind
+
+        DocumentKind.objects.all().delete()
+        configured = [*settings.DOCUMENT_TYPES, MEMO_TYPE]
+        with override_settings(DOCUMENT_TYPES=configured):
+            self.assertTrue(is_known('memo'))
+            self.assertEqual(label_for('plx'), 'Учебный план (PLX)')
+
+    def test_slot_from_database_is_visible(self):
+        from documents.document_types import companion_slots_for
+        from documents.models import DocumentKind, DocumentKindSlot
+
+        parent = DocumentKind.objects.get(code='generic')
+        DocumentKind.objects.create(
+            code='note',
+            label='Записка',
+            naming_strategy='filename',
+        )
+        DocumentKindSlot.objects.create(
+            parent=parent,
+            code='note',
+            anchor='document',
+            cardinality='0..n',
+        )
+        slots = companion_slots_for('generic')
+        self.assertEqual([slot.code for slot in slots], ['note'])
+
+    def test_admin_kind_list_shows_russian_columns(self):
+        admin_user = User.objects.create_superuser(username='kindadmin', password='x', email='a@b.c')
+        self.client.force_login(admin_user)
+        response = self.client.get('/admin/documents/documentkind/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Сколько редакций хранить')
+        self.assertContains(response, 'Печатная форма')
+        profile = self.client.get('/admin/documents/documentlifecycleprofile/')
+        self.assertEqual(profile.status_code, 200)
+        change = self.client.get(
+            f"/admin/documents/documentlifecycleprofile/{__import__('documents.models', fromlist=['DocumentLifecycleProfile']).DocumentLifecycleProfile.objects.get(document_type='printed_form').pk}/change/"
+        )
+        self.assertEqual(change.status_code, 200)
+        self.assertContains(change, 'Рецензент (учебный отдел)')
+        self.assertContains(change, 'Утвердить')

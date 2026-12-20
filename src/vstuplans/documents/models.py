@@ -297,6 +297,11 @@ class DocumentLifecycleProfile(models.Model):
     view_roles = models.JSONField(default=list, blank=True, verbose_name='Кто просматривает')
     create_roles = models.JSONField(default=list, blank=True, verbose_name='Кто создаёт')
     update_roles = models.JSONField(default=list, blank=True, verbose_name='Кто загружает новую редакцию')
+    keep_versions = models.IntegerField(
+        default=0,
+        verbose_name='Сколько редакций хранить',
+        help_text='0 или меньше — хранить все редакции. Текущая и утверждённая редакции сохраняются всегда.',
+    )
 
     class Meta:
         verbose_name = 'Профиль жизненного цикла'
@@ -395,6 +400,61 @@ class FixRequest(models.Model):
     class Meta:
         verbose_name = 'Запрос на доработку'
         verbose_name_plural = 'Запросы на доработку'
+
+
+class DocumentKind(models.Model):
+    """Вид документа. Если в таблице есть записи, реестр читает их, а не settings."""
+
+    code = models.CharField(max_length=80, unique=True, verbose_name='Код')
+    label = models.CharField(max_length=120, verbose_name='Название')
+    label_plural = models.CharField(max_length=120, blank=True, default='', verbose_name='Название во множественном числе')
+    file_extensions = models.JSONField(default=list, blank=True, verbose_name='Расширения файлов')
+    naming_strategy = models.CharField(max_length=40, default='filename', verbose_name='Стратегия имени')
+    metadata_extractor = models.CharField(max_length=40, blank=True, default='', verbose_name='Разбор файла')
+    position = models.PositiveIntegerField(default=0, verbose_name='Порядок')
+
+    class Meta:
+        verbose_name = 'Вид документа'
+        verbose_name_plural = 'Виды документов'
+        ordering = ['position', 'code']
+
+    def __str__(self) -> str:
+        return self.label or self.code
+
+
+class DocumentKindSlot(models.Model):
+    """Слот связанного документа у главного вида."""
+
+    parent = models.ForeignKey(
+        DocumentKind,
+        on_delete=models.CASCADE,
+        related_name='slots',
+        verbose_name='Главный вид',
+    )
+    code = models.CharField(max_length=80, verbose_name='Вид связанного документа')
+    anchor = models.CharField(
+        max_length=16,
+        choices=(('document', 'Весь документ'), ('edition', 'Редакция')),
+        default='document',
+        verbose_name='К чему привязан',
+    )
+    cardinality = models.CharField(
+        max_length=8,
+        choices=(('0..1', 'Не больше одного'), ('0..n', 'Несколько'), ('1', 'Ровно один')),
+        default='0..n',
+        verbose_name='Сколько можно привязать',
+    )
+    generator = models.CharField(max_length=80, blank=True, default='', verbose_name='Генератор')
+
+    class Meta:
+        verbose_name = 'Слот связанного документа'
+        verbose_name_plural = 'Слоты связанных документов'
+        constraints = [
+            models.UniqueConstraint(fields=['parent', 'code'], name='uniq_document_kind_slot'),
+        ]
+
+    def __str__(self) -> str:
+        return f'{self.parent_id}: {self.code}'
 
 
 class DocumentTypeStrategy(models.Model):

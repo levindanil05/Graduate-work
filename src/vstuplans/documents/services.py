@@ -366,6 +366,8 @@ class DocumentApplicationService:
                     previous_status=VersionStatus.NEW,
                 )
 
+        self._prune_old_versions(document.id)
+
         return UploadResult(
             document_id=document.id,
             version_id=saved_version.id,
@@ -1196,6 +1198,51 @@ class DocumentApplicationService:
         )
         self.workflow.save_transition(transition)
         return saved
+
+    def _prune_old_versions(self, document_id: UUID) -> None:
+        """Удаляет лишние старые редакции по лимиту вида.
+
+        Текущую и утверждённую редакции не удаляет, даже если из-за этого
+        хранится больше редакций, чем задано лимитом.
+        """
+        from documents.lifecycle import keep_versions_for
+        from documents.models import Document as OrmDocument
+        from documents.models import StorageShareLink
+
+        record = OrmDocument.objects.filter(pk=document_id).first()
+        if record is None:
+            return
+        limit = keep_versions_for(record.document_type)
+        if limit <= 0:
+            return
+
+        versions = list(record.versions.order_by('-version_number', '-created_at'))
+        protected = {record.current_version_id, record.approved_version_id}
+        keep_ids: set = set()
+        for version in versions:
+            if len(keep_ids) < limit:
+                keep_ids.add(version.id)
+        keep_ids.update(item for item in protected if item)
+
+        doomed = [version for version in versions if version.id not in keep_ids]
+        if not doomed:
+            return
+
+        storage_keys = [version.storage_key for version in doomed if version.storage_key]
+        with transaction.atomic():
+            for version in doomed:
+                version.delete()
+
+        for key in storage_keys:
+            try:
+                self.storage.revoke_direct_urls([key])
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                self.storage.delete(key)
+            except OSError:
+                pass
+            StorageShareLink.objects.filter(storage_key=key).delete()
 
     def hard_delete_document(
         self,

@@ -238,6 +238,64 @@ class SettingsLifecycleProvider:
 _provider: SettingsLifecycleProvider | None = None
 
 
+def keep_versions_for(document_type: str) -> int:
+    """Сколько последних редакций хранить. 0 или меньше — без ограничения."""
+    from documents.models import DocumentLifecycleProfile
+
+    record = (
+        DocumentLifecycleProfile.objects.filter(document_type=str(document_type))
+        .only('keep_versions')
+        .first()
+    )
+    if record is not None:
+        return int(record.keep_versions)
+    if str(document_type) == 'printed_form':
+        return 1
+    return 0
+
+
+def ensure_lifecycle_profile(document_type: str):
+    """Профиль вида в базе. Если его нет — копирует текущий профиль, чтобы правка лимита не обнулила цикл."""
+    from documents.models import (
+        DocumentLifecycleProfile,
+        DocumentLifecycleStatus,
+        DocumentLifecycleTransition,
+    )
+
+    key = str(document_type)
+    existing = DocumentLifecycleProfile.objects.filter(document_type=key).first()
+    if existing is not None:
+        return existing
+
+    profile = get_lifecycle_profile(key)
+    row = DocumentLifecycleProfile.objects.create(
+        document_type=key,
+        view_roles=sorted(profile.view_roles),
+        create_roles=sorted(profile.create_roles),
+        update_roles=sorted(profile.update_roles),
+        keep_versions=1 if key == 'printed_form' else 0,
+    )
+    for position, status in enumerate(profile.statuses):
+        DocumentLifecycleStatus.objects.create(
+            profile=row,
+            code=status.code,
+            label=status.label,
+            position=position,
+        )
+    for item in profile.transitions:
+        DocumentLifecycleTransition.objects.create(
+            profile=row,
+            action=item.action,
+            label=item.label,
+            from_status=item.from_status,
+            to_status=item.to_status,
+            roles=list(item.roles),
+            requires_comment=item.requires_comment,
+            enabled=True,
+        )
+    return row
+
+
 def get_lifecycle_provider() -> SettingsLifecycleProvider:
     global _provider
     if _provider is None:
