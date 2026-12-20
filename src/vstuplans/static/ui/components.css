@@ -577,6 +577,7 @@ a.stat-tile--link:focus-visible {
 .hint-text {
   color: #444;
   margin: 0.5rem 0 0;
+  float: right;
 }
 
 .breadcrumbs {
