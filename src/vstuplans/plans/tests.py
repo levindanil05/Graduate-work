@@ -447,6 +447,8 @@ class HeaderChatAndPrintedFormTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Отправить: Ctrl+Enter')
+        self.assertContains(response, 'discussion-send-hint')
+        self.assertContains(response, 'discussion-send-row')
         html = response.content.decode()
         other_at = html.find('Чужое сообщение')
         mine_at = html.find('Своё сообщение')
@@ -536,3 +538,33 @@ class HeaderChatAndPrintedFormTests(TestCase):
         self.assertTrue(
             DocumentRelation.objects.filter(source_document=companion, is_current=True).exists()
         )
+
+    def test_upload_comment_shown_when_explanation_empty(self):
+        companion = self._bind_form()
+        version = companion.current_version
+        version.change_comment = 'тупо тест'
+        version.save(update_fields=['change_comment'])
+        overview = self.client.get(reverse('plans:document_detail', args=[companion.id]))
+        self.assertEqual(overview.status_code, 200)
+        self.assertContains(overview, 'тупо тест')
+        versions = self.client.get(
+            reverse('plans:document_detail', args=[companion.id]) + '?tab=versions'
+        )
+        self.assertEqual(versions.status_code, 200)
+        self.assertContains(versions, 'тупо тест')
+
+    def test_saved_explanation_stays_ahead_of_upload_comment(self):
+        companion = self._bind_form()
+        version = companion.current_version
+        version.change_comment = 'тупо тест'
+        version.save(update_fields=['change_comment'])
+        companion.explanation = 'Сохранённое пояснение'
+        companion.save(update_fields=['explanation'])
+        overview = self.client.get(reverse('plans:document_detail', args=[companion.id]))
+        self.assertContains(overview, 'Сохранённое пояснение')
+        self.assertNotContains(overview, 'тупо тест')
+        versions = self.client.get(
+            reverse('plans:document_detail', args=[companion.id]) + '?tab=versions'
+        )
+        self.assertContains(versions, 'тупо тест')
+        self.assertNotContains(versions, 'Сохранённое пояснение')

@@ -577,7 +577,19 @@ a.stat-tile--link:focus-visible {
 .hint-text {
   color: #444;
   margin: 0.5rem 0 0;
-  float: right;
+}
+
+.discussion-send-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0;
+}
+
+.discussion-send-hint {
+  margin: 0;
+  text-align: right;
 }
 
 .breadcrumbs {

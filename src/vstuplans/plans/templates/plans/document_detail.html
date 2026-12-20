@@ -112,11 +112,11 @@
     <form method="post">
         {% csrf_token %}
         <input type="hidden" name="action" value="explanation">
-        <textarea name="explanation" rows="3" style="width:100%">{{ document.explanation }}</textarea>
+        <textarea name="explanation" rows="3" style="width:100%">{{ document.explanation|default:current_version.change_comment }}</textarea>
         <button type="submit" class="btn">Сохранить пояснение</button>
     </form>
     {% else %}
-    <p>{{ document.explanation|default:"—" }}</p>
+    <p>{{ document.explanation|default:current_version.change_comment|default:"—" }}</p>
     {% endif %}
 </div>
 
@@ -147,6 +147,9 @@
                 {{ version.source_filename }}
                 {% if version.original_filename and version.original_filename != version.source_filename %}
                 <br><small class="hint-text">Загружен как: {{ version.original_filename }}</small>
+                {% endif %}
+                {% if version.change_comment %}
+                <br><small class="hint-text">{{ version.change_comment }}</small>
                 {% endif %}
             </td>
             <td>{% if row.download_href %}<a href="{{ row.download_href }}">Скачать</a>{% else %}Файл не хранится{% endif %}</td>
@@ -230,8 +233,10 @@
         <input type="hidden" name="action" value="discussion">
         {% include "ui/who_confirm.html" with action_text="Комментарий будет отправлен от имени:" %}
         <textarea name="message" id="discussion-message" rows="3" style="width:100%" required placeholder="Сообщение обсуждения"></textarea>
-        <p class="hint-text">Отправить: Ctrl+Enter</p>
-        <button type="submit" class="btn">Отправить</button>
+        <div class="discussion-send-row">
+            <button type="submit" class="btn">Отправить</button>
+            <p class="hint-text discussion-send-hint">Отправить: Ctrl+Enter</p>
+        </div>
     </form>
     {% endif %}
     <script>
