@@ -592,8 +592,20 @@ a.stat-tile--link:focus-visible {
   text-align: right;
 }
 
+.parent-return {
+  margin: 0 0 0.75rem;
+}
+
+.parent-return .btn {
+  text-decoration: none;
+}
+
 .breadcrumbs {
   color: #666;
+  margin: 0 0 1rem;
+}
+
+.related-to {
   margin: 0 0 1rem;
 }
 

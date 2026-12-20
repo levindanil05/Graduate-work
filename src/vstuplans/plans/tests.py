@@ -467,8 +467,17 @@ class HeaderChatAndPrintedFormTests(TestCase):
         companion_page = self.client.get(reverse('plans:document_detail', args=[companion.id]))
         self.assertEqual(companion_page.status_code, 200)
         self.assertNotContains(companion_page, 'Реквизиты плана')
+        companions_url = reverse('plans:document_detail', args=[self.primary.id]) + '?tab=companions'
+        self.assertContains(companion_page, '← К учебному плану')
+        self.assertContains(companion_page, companions_url)
+        self.assertContains(
+            companion_page,
+            reverse('plans:document_detail', args=[self.primary.id]),
+        )
+        self.assertNotContains(companion_page, 'Все документы этого вида')
         plan_page = self.client.get(reverse('plans:document_detail', args=[self.primary.id]))
         self.assertContains(plan_page, 'Реквизиты плана')
+        self.assertNotContains(plan_page, '← К учебному плану')
         response = self.client.post(
             f"{reverse('plans:upload_companion', args=[self.primary.id])}?slot=printed_form&version_id={self.version.id}",
             {'companion_file': SimpleUploadedFile('form2.pdf', b'%PDF-1.4-second', content_type='application/pdf')},

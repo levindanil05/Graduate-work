@@ -5,9 +5,17 @@
 {% block title %}{{ display_name }}{% endblock %}
 
 {% block content %}
+{% if related_to %}
+<p class="parent-return">
+    <a class="btn btn-secondary" href="{% url 'plans:document_detail' related_to.target_document_id %}?tab=companions">← К учебному плану</a>
+</p>
+{% endif %}
 {% include "ui/page_title.html" with title=display_name %}
 <p class="breadcrumbs">
-    {% if document.document_type == 'plx' %}
+    {% if related_to %}
+    <a href="{% url 'plans:plan_list' %}">Учебные планы</a>
+    · <a href="{% url 'plans:document_detail' related_to.target_document_id %}">{{ related_to.target_document.canonical_name }}</a>
+    {% elif document.document_type == 'plx' %}
     <a href="{% url 'plans:plan_list' %}">Учебные планы</a>
     {% else %}
     <a href="{% url 'plans:document_type_list' document.document_type %}">{{ document.get_document_type_display }}</a>
@@ -16,7 +24,12 @@
 </p>
 
 <div class="meta">
-    Тип: {{ document.get_document_type_display }}
+    Тип:
+    {% if document.document_type != 'plx' %}
+    <a href="{% url 'plans:document_type_list' document.document_type %}">{{ document.get_document_type_display }}</a>
+    {% else %}
+    {{ document.get_document_type_display }}
+    {% endif %}
     {% if current_version %}
     · Статус: {% include "ui/status_badge.html" with status=current_version.status label=current_version.get_status_display document_type=document.document_type %}
     · Редакция {{ current_version.version_number }}{% if versions and current_version.version_number == versions.0.version_number %} (последняя){% endif %}
@@ -32,7 +45,6 @@
     {% if related_to.target_version %}
     · редакция {{ related_to.target_version.version_number }}
     {% endif %}
-    · <a href="{% url 'plans:document_type_list' document.document_type %}">Все документы этого вида</a>
 </p>
 {% endif %}
 
