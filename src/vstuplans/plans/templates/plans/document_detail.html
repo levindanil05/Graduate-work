@@ -18,7 +18,7 @@
 <div class="meta">
     Тип: {{ document.get_document_type_display }}
     {% if current_version %}
-    · Статус: {% include "ui/status_badge.html" with status=current_version.status label=current_version.get_status_display %}
+    · Статус: {% include "ui/status_badge.html" with status=current_version.status label=current_version.get_status_display document_type=document.document_type %}
     · Редакция {{ current_version.version_number }}{% if versions and current_version.version_number == versions.0.version_number %} (последняя){% endif %}
     {% endif %}
 </div>

@@ -432,6 +432,15 @@ msgstr "Отправить на проверку"
 msgid "Draft: the department has not sent it for review yet. It cannot be reviewed until it is sent for review."
 msgstr "Черновик: кафедра ещё не отправила его на проверку. Проверке не подлежит, пока редакция не будет отправлена на проверку."
 
+msgid "The draft is ready to approve."
+msgstr "Черновик можно утвердить."
+
+msgid "Draft: this document is not approved yet."
+msgstr "Черновик: документ ещё не утверждён."
+
+msgid "The document is approved."
+msgstr "Документ утверждён."
+
 msgid "The plan is waiting for your review."
 msgstr "План ждёт вашей проверки."
 

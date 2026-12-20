@@ -50,6 +50,13 @@ class NextStepHintTests(TestCase):
         hint = next_step_hint(VersionStatus.NEW, [], document_type='plx', document_id=uuid4())
         self.assertEqual(hint['kind'], 'waiting')
         self.assertEqual(hint['href'], '')
+        self.assertIn('кафедра', str(hint['text']))
+
+    def test_printed_form_draft_does_not_mention_department(self):
+        hint = next_step_hint(VersionStatus.NEW, [], document_type='printed_form', document_id=uuid4())
+        self.assertEqual(hint['kind'], 'waiting')
+        self.assertNotIn('кафедра', str(hint['text']))
+        self.assertIn('не утверждён', str(hint['text']))
 
     def test_on_review_without_rules_is_waiting(self):
         hint = next_step_hint(VersionStatus.ON_REVIEW, [], document_type='plx')
@@ -74,6 +81,17 @@ class ProcessDiagramTests(TestCase):
     def test_static_diagram_has_no_disabled(self):
         diagram = process_diagram_context(current_status=VersionStatus.NEW)
         self.assertTrue(all(not s['disabled'] for s in diagram['stages']))
+
+    def test_printed_form_diagram_uses_short_lifecycle(self):
+        diagram = process_diagram_context(
+            current_status=VersionStatus.NEW,
+            include_transitions=False,
+            document_type='printed_form',
+        )
+        labels = [stage['label'] for stage in diagram['stages']]
+        self.assertEqual(labels, ['Черновик', 'Утверждён'])
+        self.assertEqual([stage['status'] for stage in diagram['side_stages']], ['trashed'])
+        self.assertNotIn('На проверке', labels)
 
 
 class EmployeeAttributionViewTests(TestCase):

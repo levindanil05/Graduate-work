@@ -433,6 +433,7 @@ def document_detail(request: HttpRequest, document_id: UUID) -> HttpResponse:
             'process_diagram': process_diagram_context(
                 current_status=current.status if current else None,
                 include_transitions=False,
+                document_type=document.document_type,
                 transition_targets={
                     rule.to_status.value: (
                         reverse('plans:transition_status', args=[document.id])

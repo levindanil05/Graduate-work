@@ -34,6 +34,21 @@ def next_step_hint(
     def _has_target(value: str) -> bool:
         return any(getattr(r.to_status, 'value', str(r.to_status)) == value for r in rules)
 
+    if code == VersionStatus.NEW.value and document_type and document_type != 'plx':
+        if _has_target(VersionStatus.APPROVED.value):
+            return {
+                'text': _('The draft is ready to approve.'),
+                'kind': 'action',
+                'href': _href(VersionStatus.APPROVED.value),
+                'button_label': _('Approve'),
+            }
+        return {
+            'text': _('Draft: this document is not approved yet.'),
+            'kind': 'waiting',
+            'href': '',
+            'button_label': '',
+        }
+
     if code == VersionStatus.NEW.value:
         if _has_target(VersionStatus.ON_REVIEW.value):
             return {
@@ -107,6 +122,14 @@ def next_step_hint(
         return {
             'text': _('Approval is pending.'),
             'kind': 'waiting',
+            'href': '',
+            'button_label': '',
+        }
+
+    if code == VersionStatus.APPROVED.value and document_type and document_type != 'plx':
+        return {
+            'text': _('The document is approved.'),
+            'kind': 'info',
             'href': '',
             'button_label': '',
         }

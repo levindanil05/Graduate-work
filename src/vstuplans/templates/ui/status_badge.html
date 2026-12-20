@@ -1,1 +1,1 @@
-<span class="status-badge status-{{ status|default:'default'|slugify }}"{% if status == 'new' %} title="Черновик: проверке не подлежит, пока не отправлен на проверку"{% endif %}>{{ label }}</span>
+<span class="status-badge status-{{ status|default:'default'|slugify }}"{% if status == 'new' and document_type == 'plx' %} title="Черновик: проверке не подлежит, пока не отправлен на проверку"{% elif status == 'new' %} title="Черновик: документ ещё не утверждён"{% endif %}>{{ label }}</span>
