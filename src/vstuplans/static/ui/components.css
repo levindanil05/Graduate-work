@@ -632,10 +632,40 @@ a.stat-tile--link:focus-visible {
   color: var(--color-accent);
 }
 
+.discussion-feed {
+  max-height: 28rem;
+  overflow-y: auto;
+  padding: 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: #f8fafc;
+}
+
+.discussion-chip {
+  width: fit-content;
+  max-width: 90%;
+  margin: 0.6rem auto;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  background: #e8eef5;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
 .discussion-msg {
   border-left: 3px solid var(--color-border);
   padding: 0.5rem 0.75rem;
   margin: 0.5rem 0;
+  max-width: 80%;
+  background: #fff;
+}
+
+.discussion-msg.is-mine {
+  margin-left: auto;
+  border-left: 0;
+  border-right: 3px solid var(--color-primary);
+  text-align: left;
 }
 
 .explanation-box textarea {

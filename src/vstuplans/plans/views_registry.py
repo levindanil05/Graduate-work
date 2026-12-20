@@ -111,14 +111,20 @@ def hard_delete_document(request: HttpRequest, document_id) -> HttpResponse:
         return redirect('plans:trash_list')
 
     from documents.relations import direct_dependents
+    from documents.services import _dependents_deleted_with_parent
 
     dependents = direct_dependents(document)
+    flagged_ids = _dependents_deleted_with_parent(document)
 
     if request.method == 'GET':
         return render(
             request,
             'plans/hard_delete_confirm.html',
-            {'document': document, 'dependents': dependents},
+            {
+                'document': document,
+                'dependents': dependents,
+                'delete_dependents_checked': any(dep.id in flagged_ids for dep in dependents),
+            },
         )
 
     delete_dependents = request.POST.get('delete_dependents') == '1'

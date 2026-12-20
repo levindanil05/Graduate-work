@@ -130,6 +130,7 @@ def bind_companion(
         slot_code=slot_code,
         is_current=True,
     )
+    _move_companion_upload_notice(companion, primary)
     return relation
 
 
@@ -207,6 +208,36 @@ def list_companions_for_primary(
             RelationView(relation=rel, companion=rel.source_document, slot=slot)
         )
     return views
+
+
+def _move_companion_upload_notice(companion: Document, primary: Document) -> None:
+    """Первая загрузка компаньона пишет строку в его ленту до привязки. Переносим её в чат главного."""
+    from documents.document_types import label_for
+    from documents.models import DiscussionMessage, DiscussionThread
+
+    version = companion.current_version
+    if version is None:
+        return
+    companion_thread = DiscussionThread.objects.filter(document=companion).first()
+    if companion_thread is None:
+        return
+    notice = (
+        companion_thread.messages.filter(is_system=True, about_version=version)
+        .order_by('-created_at')
+        .first()
+    )
+    if notice is None:
+        return
+    primary_thread, _created = DiscussionThread.objects.get_or_create(document=primary)
+    name = version.uploader_name if version.uploader_name != '—' else ''
+    label = label_for(companion.document_type)
+    notice.thread = primary_thread
+    notice.message = (
+        f'{name} загрузил «{label}», редакция №{version.version_number}'
+        if name
+        else f'Загружена «{label}», редакция №{version.version_number}'
+    )
+    notice.save(update_fields=['thread', 'message', 'updated_at'])
 
 
 def current_relation_for_companion(companion: Document) -> DocumentRelation | None:

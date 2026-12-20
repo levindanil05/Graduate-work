@@ -124,7 +124,7 @@ class WorkflowRepository(Protocol):
 
 
 class DiscussionRepository(Protocol):
-    def get_or_create_thread(self, version_id: UUID) -> DiscussionThread:
+    def get_or_create_thread(self, document_id: UUID) -> DiscussionThread:
         ...
 
     def add_message(self, message: DiscussionMessage) -> DiscussionMessage:

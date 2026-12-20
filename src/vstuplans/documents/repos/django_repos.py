@@ -201,10 +201,11 @@ class DjangoWorkflowRepository:
 
 
 class DjangoDiscussionRepository:
-    def get_or_create_thread(self, version_id: UUID) -> DiscussionThread:
-        record, created = orm.DiscussionThread.objects.get_or_create(document_version_id=version_id)
+    def get_or_create_thread(self, document_id: UUID) -> DiscussionThread:
+        record, _created = orm.DiscussionThread.objects.get_or_create(document_id=document_id)
         return DiscussionThread(
             id=record.id,
+            document_id=record.document_id,
             document_version_id=record.document_version_id,
             created_at=record.created_at,
             updated_at=record.updated_at,
@@ -220,6 +221,8 @@ class DjangoDiscussionRepository:
                 'after_message_id': message.after_message_id,
                 'replies_to_message_id': message.replies_to_message_id,
                 'message': message.message,
+                'about_version_id': message.about_version_id,
+                'is_system': message.is_system,
             },
         )
         return message
@@ -235,6 +238,8 @@ class DjangoDiscussionRepository:
                 after_message_id=record.after_message_id,
                 replies_to_message_id=record.replies_to_message_id,
                 message=record.message,
+                about_version_id=record.about_version_id,
+                is_system=record.is_system,
                 created_at=record.created_at,
             )
             for record in qs

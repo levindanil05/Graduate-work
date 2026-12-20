@@ -367,6 +367,7 @@ class DocumentApplicationService:
                 )
 
         self._prune_old_versions(document.id)
+        self._announce_uploaded_version(document.id, saved_version.id)
 
         return UploadResult(
             document_id=document.id,
@@ -729,6 +730,10 @@ class DocumentApplicationService:
                     actor_user_id,
                 )
             )
+            if target_status == VersionStatus.TRASHED:
+                self._cascade_trash_companions(document.id, actor_user_id, actor_employee_id)
+            elif rule.action == WorkflowAction.RESTORE:
+                self._cascade_restore_companions(document.id, actor_user_id, actor_employee_id)
 
         if target_status == VersionStatus.APPROVED:
             try:
@@ -1066,12 +1071,13 @@ class DocumentApplicationService:
         version = self.versions.get(version_id)
         if version is None:
             raise DomainValidationError(_('Version not found'))
-        thread = self.discussions.get_or_create_thread(version_id)
+        thread = self.discussions.get_or_create_thread(version.document_id)
         msg = DiscussionMessage(
             thread_id=thread.id,
             author_user_id=author_user_id,
             author_employee_id=author_employee_id,
             message=message.strip(),
+            about_version_id=version.id,
             created_at=datetime.now(),
         )
         saved = self.discussions.add_message(msg)
@@ -1200,10 +1206,10 @@ class DocumentApplicationService:
         return saved
 
     def _prune_old_versions(self, document_id: UUID) -> None:
-        """Удаляет лишние старые редакции по лимиту вида.
+        """У лишних старых редакций удаляет только файл.
 
-        Текущую и утверждённую редакции не удаляет, даже если из-за этого
-        хранится больше редакций, чем задано лимитом.
+        Запись редакции остаётся. Текущую и утверждённую редакции не трогает,
+        даже если из-за этого файлов больше, чем задано лимитом.
         """
         from documents.lifecycle import keep_versions_for
         from documents.models import Document as OrmDocument
@@ -1231,7 +1237,8 @@ class DocumentApplicationService:
         storage_keys = [version.storage_key for version in doomed if version.storage_key]
         with transaction.atomic():
             for version in doomed:
-                version.delete()
+                version.storage_key = ''
+                version.save(update_fields=['storage_key', 'updated_at'])
 
         for key in storage_keys:
             try:
@@ -1244,17 +1251,137 @@ class DocumentApplicationService:
                 pass
             StorageShareLink.objects.filter(storage_key=key).delete()
 
+    def _announce_uploaded_version(self, document_id: UUID, version_id: UUID) -> None:
+        from documents.models import Document as OrmDocument
+        from documents.models import DocumentVersion as OrmVersion
+        from documents.relations import current_relation_for_companion
+
+        document = OrmDocument.objects.filter(pk=document_id).first()
+        version = OrmVersion.objects.select_related('created_by_employee').filter(pk=version_id).first()
+        if document is None or version is None:
+            return
+        name = version.uploader_name if version.uploader_name != '—' else ''
+        relation = current_relation_for_companion(document)
+        if relation is not None:
+            from documents.document_types import label_for
+
+            label = label_for(document.document_type)
+            text = (
+                f'{name} загрузил «{label}», редакция №{version.version_number}'
+                if name
+                else f'Загружена «{label}», редакция №{version.version_number}'
+            )
+            self._add_system_message(relation.target_document_id, version, text)
+            return
+        text = (
+            f'{name} загрузил редакцию №{version.version_number}'
+            if name
+            else f'Загружена редакция №{version.version_number}'
+        )
+        self._add_system_message(document.id, version, text)
+
+    def _add_system_message(self, document_id: UUID, version, text: str) -> None:
+        thread = self.discussions.get_or_create_thread(document_id)
+        self.discussions.add_message(
+            DiscussionMessage(
+                thread_id=thread.id,
+                author_user_id=version.created_by_user_id,
+                author_employee_id=version.created_by_employee_id,
+                message=text,
+                about_version_id=version.id,
+                is_system=True,
+                created_at=datetime.now(),
+            )
+        )
+
+    def _cascade_trash_companions(self, primary_id: UUID, actor_user_id: int, actor_employee_id: int | None) -> None:
+        from documents.document_types import slot_for
+        from documents.models import Document as OrmDocument
+        from documents.models import DocumentRelation
+
+        primary = OrmDocument.objects.filter(pk=primary_id).first()
+        if primary is None:
+            return
+        relations = DocumentRelation.objects.filter(
+            target_document=primary,
+            is_current=True,
+        ).select_related('source_document', 'source_document__current_version')
+        for relation in relations:
+            slot = slot_for(primary.document_type, relation.slot_code)
+            if slot is None or not slot.delete_with_parent:
+                continue
+            companion = relation.source_document
+            current = companion.current_version
+            if current is None or current.status == VersionStatus.TRASHED.value:
+                continue
+            relation.status_before_trash = current.status
+            relation.trashed_with_primary = True
+            relation.save(update_fields=['status_before_trash', 'trashed_with_primary', 'updated_at'])
+            self._set_version_status(
+                current,
+                VersionStatus.TRASHED,
+                WorkflowAction.MOVE_TO_TRASH,
+                actor_user_id,
+                actor_employee_id,
+            )
+
+    def _cascade_restore_companions(self, primary_id: UUID, actor_user_id: int, actor_employee_id: int | None) -> None:
+        from documents.models import DocumentRelation
+
+        relations = DocumentRelation.objects.filter(
+            target_document_id=primary_id,
+            is_current=True,
+            trashed_with_primary=True,
+        ).select_related('source_document', 'source_document__current_version')
+        for relation in relations:
+            companion = relation.source_document
+            current = companion.current_version
+            previous = relation.status_before_trash or VersionStatus.NEW.value
+            relation.trashed_with_primary = False
+            relation.status_before_trash = ''
+            relation.save(update_fields=['trashed_with_primary', 'status_before_trash', 'updated_at'])
+            if current is None or current.status != VersionStatus.TRASHED.value:
+                continue
+            try:
+                target = VersionStatus(previous)
+            except ValueError:
+                target = VersionStatus.NEW
+            self._set_version_status(
+                current,
+                target,
+                WorkflowAction.RESTORE,
+                actor_user_id,
+                actor_employee_id,
+            )
+
+    def _set_version_status(self, version, target: VersionStatus, action: WorkflowAction, actor_user_id, actor_employee_id) -> None:
+        from documents.models import Document as OrmDocument
+        from documents.models import WorkflowTransition as OrmTransition
+
+        previous = version.status
+        version.status = target.value
+        version.save(update_fields=['status', 'updated_at'])
+        OrmTransition.objects.create(
+            document_version=version,
+            from_status=previous,
+            to_status=target.value,
+            action=action.value,
+            actor_id=actor_user_id or None,
+            actor_employee_id=actor_employee_id,
+        )
+        OrmDocument.objects.filter(pk=version.document_id).update(current_version_id=version.id)
+
     def hard_delete_document(
         self,
         *,
         document_id: UUID,
         actor_user_id: int,
-        delete_dependents: bool = False,
+        delete_dependents: bool | None = None,
     ) -> None:
         """Безвозвратное удаление документа, редакций и файлов в USERFILES_ROOT.
 
-        По умолчанию связи с компаньонами снимаются, сами компаньоны остаются.
-        При delete_dependents=True удаляются прямые зависимые, если есть право.
+        None — удалить связанных, у слота которых включено «вместе с главным».
+        True — то же по явному выбору. False — только снять связи.
         """
         from documents import models as orm
         from documents.audit import log_action
@@ -1272,21 +1399,26 @@ class DocumentApplicationService:
             raise DomainValidationError(_('Document not found'))
 
         dependents = direct_dependents(record)
-        if delete_dependents:
-            for dep in dependents:
-                if not self.permissions.can_hard_delete(actor_user_id, dep):
-                    raise DomainValidationError(
-                        _('Недостаточно прав, чтобы удалить зависимый документ «%(name)s»')
-                        % {'name': dep.canonical_name}
-                    )
-            for dep in dependents:
-                self.hard_delete_document(
-                    document_id=dep.id,
-                    actor_user_id=actor_user_id,
-                    delete_dependents=False,
-                )
+        flagged_ids = _dependents_deleted_with_parent(record)
+        if delete_dependents is None:
+            to_delete = [dep for dep in dependents if dep.id in flagged_ids]
+        elif delete_dependents:
+            to_delete = list(dependents)
         else:
-            detach_all_from_primary(record)
+            to_delete = []
+        for dep in to_delete:
+            if actor_user_id and not self.permissions.can_hard_delete(actor_user_id, dep):
+                raise DomainValidationError(
+                    _('Недостаточно прав, чтобы удалить зависимый документ «%(name)s»')
+                    % {'name': dep.canonical_name}
+                )
+        for dep in to_delete:
+            self.hard_delete_document(
+                document_id=dep.id,
+                actor_user_id=actor_user_id,
+                delete_dependents=False,
+            )
+        detach_all_from_primary(record)
 
         storage_keys = [v.storage_key for v in record.versions.all() if v.storage_key]
         canonical = record.canonical_name
@@ -1319,6 +1451,19 @@ class DocumentApplicationService:
                 'delete_dependents': delete_dependents,
             },
         )
+
+def _dependents_deleted_with_parent(primary) -> set:
+    from documents.document_types import slot_for
+    from documents.models import DocumentRelation
+
+    ids = set()
+    relations = DocumentRelation.objects.filter(target_document=primary, is_current=True)
+    for relation in relations:
+        slot = slot_for(primary.document_type, relation.slot_code)
+        if slot is not None and slot.delete_with_parent:
+            ids.add(relation.source_document_id)
+    return ids
+
 
 def _notify_saved_transition(document_id, version_id, transition_id, actor_user_id) -> None:
     try:

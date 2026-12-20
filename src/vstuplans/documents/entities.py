@@ -120,7 +120,8 @@ class DiscussionThread:
     """Thread belongs to a specific version."""
 
     id: UUID = field(default_factory=uuid4)
-    document_version_id: UUID = field(default_factory=uuid4)
+    document_id: UUID | None = None
+    document_version_id: UUID | None = None
     created_at: datetime = field(default_factory=datetime.now)
     updated_at: datetime = field(default_factory=datetime.now)
 
@@ -134,6 +135,8 @@ class DiscussionMessage:
     after_message_id: UUID | None = None
     replies_to_message_id: UUID | None = None
     message: str = ""
+    about_version_id: UUID | None = None
+    is_system: bool = False
     created_at: datetime = field(default_factory=datetime.now)
 
 

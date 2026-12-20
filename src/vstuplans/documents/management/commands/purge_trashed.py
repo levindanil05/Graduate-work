@@ -38,6 +38,8 @@ class Command(BaseCommand):
                 self.stdout.write(f'[dry-run] {document_id} ({name})')
                 count += 1
                 continue
+            if not Document.objects.filter(pk=document_id).exists():
+                continue
             try:
                 service.hard_delete_document(document_id=document_id, actor_user_id=0)
                 count += 1

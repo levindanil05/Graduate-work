@@ -209,7 +209,7 @@ class DocumentLifecycleProfileAdmin(admin.ModelAdmin):
 class DocumentKindSlotInline(admin.TabularInline):
     model = DocumentKindSlot
     extra = 0
-    fields = ('code', 'anchor', 'cardinality')
+    fields = ('code', 'anchor', 'cardinality', 'delete_with_parent')
 
 
 class DocumentKindForm(forms.ModelForm):

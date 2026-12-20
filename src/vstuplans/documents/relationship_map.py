@@ -54,7 +54,7 @@ def validate_document_links(
         )
 
     for thread in threads:
-        if thread.document_version_id not in version_ids:
+        if thread.document_version_id and thread.document_version_id not in version_ids:
             issues.append(
                 LinkIssue(
                     entity="DiscussionThread",

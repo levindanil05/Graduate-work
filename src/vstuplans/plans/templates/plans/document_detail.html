@@ -40,7 +40,9 @@
     <a href="?tab=status" class="{% if tab == 'status' %}active{% endif %}">Статус</a>
     <a href="?tab=versions" class="{% if tab == 'versions' %}active{% endif %}">Редакции ({{ versions|length }})</a>
     <a href="?tab=workflow" class="{% if tab == 'workflow' %}active{% endif %}">Рабочий процесс</a>
+    {% if not discussion_hidden %}
     <a href="?tab=discussion" class="{% if tab == 'discussion' %}active{% endif %}">Обсуждение</a>
+    {% endif %}
     <a href="?tab=metadata" class="{% if tab == 'metadata' %}active{% endif %}">Реквизиты плана</a>
     {% if companion_slots %}
     <a href="?tab=companions" class="{% if tab == 'companions' %}active{% endif %}">Связанные документы</a>
@@ -145,7 +147,7 @@
                 <br><small class="hint-text">Загружен как: {{ version.original_filename }}</small>
                 {% endif %}
             </td>
-            <td><a href="{{ row.download_href }}">Скачать</a></td>
+            <td>{% if row.download_href %}<a href="{{ row.download_href }}">Скачать</a>{% else %}Файл не хранится{% endif %}</td>
         </tr>
         {% endwith %}
         {% empty %}
@@ -194,17 +196,26 @@
 
 {% elif tab == 'discussion' %}
 {% if current_version %}
-    {% for msg in discussion_messages %}
-    <div class="discussion-msg">
-        <div>
-            <small>{{ msg.created_at|date:"d.m.Y H:i" }}</small>
-            · {% include "ui/employee_name.html" with name=msg.author_name account_label=msg.author_account_label inline=True %}
+    <div class="discussion-feed" id="discussion-feed">
+    {% for row in discussion_feed %}
+        {% if row.kind == 'date' %}
+        <div class="discussion-chip">{{ row.label }}</div>
+        {% elif row.kind == 'system' %}
+        <div class="discussion-chip">{{ row.text }}</div>
+        {% else %}
+        <div class="discussion-msg{% if row.mine %} is-mine{% endif %}">
+            <div>
+                <small>{{ row.message.created_at|date:"H:i" }}</small>
+                {% if row.version_number %} · редакция №{{ row.version_number }}{% endif %}
+                · {% include "ui/employee_name.html" with name=row.message.author_name account_label=row.message.author_account_label inline=True %}
+            </div>
+            <div>{{ row.message.message }}</div>
         </div>
-        <div>{{ msg.message }}</div>
-    </div>
+        {% endif %}
     {% empty %}
     <p>Сообщений пока нет.</p>
     {% endfor %}
+    </div>
     {% if can_edit %}
     <form method="post" style="margin-top:1rem">
         {% csrf_token %}
@@ -214,6 +225,12 @@
         <button type="submit" class="btn">Отправить</button>
     </form>
     {% endif %}
+    <script>
+    (function () {
+        var feed = document.getElementById('discussion-feed');
+        if (feed) feed.scrollTop = feed.scrollHeight;
+    })();
+    </script>
 {% else %}
     <p>Нет текущей редакции для обсуждения.</p>
 {% endif %}

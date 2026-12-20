@@ -39,7 +39,7 @@ def _real_users(user_ids) -> set[int]:
 def audiences_for_version(version: DocumentVersion, names: set[str]) -> set[int]:
     recipients: set[int] = set()
     transitions = WorkflowTransition.objects.filter(document_version=version)
-    messages = DiscussionMessage.objects.filter(thread__document_version=version)
+    messages = DiscussionMessage.objects.filter(about_version=version, is_system=False)
     if Audience.UPLOADER in names:
         recipients |= _real_users([version.created_by_user_id])
     if Audience.FIX_REQUESTER in names:

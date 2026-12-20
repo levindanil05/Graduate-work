@@ -32,6 +32,7 @@ class CompanionSlot:
     anchor: str  # 'document' | 'edition'
     cardinality: str  # '0..1' | '0..n' | '1'
     generator: str | None = None
+    delete_with_parent: bool = True
 
 
 @dataclass(frozen=True)
@@ -119,6 +120,7 @@ def _parse_companions(raw) -> tuple[CompanionSlot, ...]:
                 anchor=str(item.get('anchor') or 'document'),
                 cardinality=str(item.get('cardinality') or '0..n'),
                 generator=(str(item['generator']) if item.get('generator') else None),
+                delete_with_parent=bool(item.get('delete_with_parent', True)),
             )
         )
     return tuple(slots)
@@ -202,6 +204,7 @@ def _specs_from_db() -> list[DocumentTypeSpec] | None:
                         anchor=slot.anchor or 'document',
                         cardinality=slot.cardinality or '0..n',
                         generator=slot.generator or None,
+                        delete_with_parent=bool(slot.delete_with_parent),
                     )
                     for slot in kind.slots.all()
                 ),

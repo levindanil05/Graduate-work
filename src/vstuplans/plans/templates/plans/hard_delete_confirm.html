@@ -19,7 +19,7 @@
         <li>{{ dep.get_document_type_display }}: {{ dep.canonical_name }}</li>
         {% endfor %}
     </ul>
-    <p>По умолчанию связи будут сняты, связанные документы останутся в системе (станут «без главного»).</p>
+    <p>Если снять галочку, связи будут сняты, а связанные документы останутся в системе.</p>
     {% endif %}
 
     <form method="post">
@@ -27,7 +27,7 @@
         {% if dependents %}
         <p>
             <label>
-                <input type="checkbox" name="delete_dependents" value="1">
+                <input type="checkbox" name="delete_dependents" value="1"{% if delete_dependents_checked %} checked{% endif %}>
                 Также удалить перечисленные связанные документы
             </label>
         </p>

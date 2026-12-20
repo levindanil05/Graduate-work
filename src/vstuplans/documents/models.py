@@ -203,10 +203,18 @@ class DocumentVersion(TimestampedModel):
 
 class DiscussionThread(TimestampedModel):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    document_version = models.OneToOneField(
-        DocumentVersion,
+    document = models.OneToOneField(
+        Document,
         on_delete=models.CASCADE,
         related_name='discussion_thread',
+        verbose_name='Документ',
+    )
+    document_version = models.ForeignKey(
+        DocumentVersion,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='discussion_threads',
         verbose_name='Редакция',
     )
 
@@ -235,6 +243,15 @@ class DiscussionMessage(TimestampedModel):
     after_message_id = models.UUIDField(null=True, blank=True)
     replies_to_message_id = models.UUIDField(null=True, blank=True)
     message = models.TextField(verbose_name='Сообщение')
+    about_version = models.ForeignKey(
+        DocumentVersion,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='discussion_messages',
+        verbose_name='Редакция',
+    )
+    is_system = models.BooleanField(default=False, verbose_name='Служебное')
 
     @property
     def author_name(self) -> str:
@@ -445,6 +462,10 @@ class DocumentKindSlot(models.Model):
         verbose_name='Сколько можно привязать',
     )
     generator = models.CharField(max_length=80, blank=True, default='', verbose_name='Генератор')
+    delete_with_parent = models.BooleanField(
+        default=True,
+        verbose_name='Удалять вместе с главным документом',
+    )
 
     class Meta:
         verbose_name = 'Слот связанного документа'
@@ -494,6 +515,16 @@ class DocumentRelation(TimestampedModel):
     )
     slot_code = models.CharField(max_length=80, db_index=True, verbose_name='Слот')
     is_current = models.BooleanField(default=True, db_index=True, verbose_name='Текущая связь')
+    trashed_with_primary = models.BooleanField(
+        default=False,
+        verbose_name='В корзине вместе с главным',
+    )
+    status_before_trash = models.CharField(
+        max_length=32,
+        blank=True,
+        default='',
+        verbose_name='Статус до корзины',
+    )
 
     class Meta:
         verbose_name = 'Связь документа'

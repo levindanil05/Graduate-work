@@ -58,13 +58,10 @@ class KeepVersionsTests(TestCase):
     def test_printed_form_keeps_only_latest_draft(self):
         first = self._upload('printed_form', 'form-a.pdf', b'first-form')
         self._upload('printed_form', 'form-b.pdf', b'second-form', document_id=first.document_id)
-        versions = list(DocumentVersion.objects.filter(document_id=first.document_id))
-        self.assertEqual(len(versions), 1)
-        self.assertEqual(versions[0].id, DocumentVersion.objects.get(document_id=first.document_id).id)
-        self.assertEqual(
-            DocumentVersion.objects.filter(document_id=first.document_id).count(),
-            1,
-        )
+        versions = list(DocumentVersion.objects.filter(document_id=first.document_id).order_by('version_number'))
+        self.assertEqual(len(versions), 2)
+        self.assertEqual(versions[0].storage_key, '')
+        self.assertTrue(versions[1].storage_key)
 
     def test_approved_printed_form_is_kept_beside_new_draft(self):
         first = self._upload('printed_form', 'form-a.pdf', b'approved-form')

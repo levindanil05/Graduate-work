@@ -59,14 +59,67 @@ def _workflow_history(document: Document):
     )
 
 
-def _discussion_messages(version: DocumentVersion | None):
-    if version is None:
+_MONTHS_RU = (
+    '',
+    'января',
+    'февраля',
+    'марта',
+    'апреля',
+    'мая',
+    'июня',
+    'июля',
+    'августа',
+    'сентября',
+    'октября',
+    'ноября',
+    'декабря',
+)
+
+
+def _discussion_day_label(moment) -> str:
+    from django.utils import timezone
+
+    local = timezone.localtime(moment) if timezone.is_aware(moment) else moment
+    label = f'{local.day} {_MONTHS_RU[local.month]}'
+    if local.year != timezone.localtime(timezone.now()).year:
+        label = f'{label} {local.year}'
+    return label
+
+
+def _discussion_feed(document: Document, current_employee) -> list[dict]:
+    from documents.models import DiscussionThread as OrmThread
+
+    thread = OrmThread.objects.filter(document=document).first()
+    if thread is None:
         return []
-    try:
-        thread = DiscussionThread.objects.get(document_version=version)
-    except DiscussionThread.DoesNotExist:
-        return []
-    return thread.messages.select_related('author_employee', 'author_employee__account').order_by('created_at')
+    rows: list[dict] = []
+    last_day = None
+    messages = thread.messages.select_related(
+        'author_employee',
+        'author_employee__account',
+        'about_version',
+    ).order_by('created_at', 'id')
+    mine_id = getattr(current_employee, 'pk', None)
+    for msg in messages:
+        from django.utils import timezone
+
+        local = timezone.localtime(msg.created_at) if timezone.is_aware(msg.created_at) else msg.created_at
+        day = local.date()
+        if day != last_day:
+            rows.append({'kind': 'date', 'label': _discussion_day_label(msg.created_at)})
+            last_day = day
+        if msg.is_system:
+            rows.append({'kind': 'system', 'text': msg.message})
+            continue
+        rows.append(
+            {
+                'kind': 'message',
+                'message': msg,
+                'mine': bool(mine_id and msg.author_employee_id == mine_id),
+                'version_number': msg.about_version.version_number if msg.about_version_id else None,
+            }
+        )
+    return rows
 
 
 def _naming_form_fields(values: dict[str, str]):
@@ -214,7 +267,11 @@ def document_detail(request: HttpRequest, document_id: UUID) -> HttpResponse:
                 open_name_editor = True
 
         if action == 'discussion' and current:
+            from documents.relations import current_relation_for_companion
             from employees.services import resolve_acting_employee
+
+            if current_relation_for_companion(document) is not None:
+                return redirect(f'{request.path}?tab=status')
 
             acting = resolve_acting_employee(request)
             try:
@@ -264,6 +321,11 @@ def document_detail(request: HttpRequest, document_id: UUID) -> HttpResponse:
         allowed_tabs.add('companions')
     if show_external:
         allowed_tabs.add('external')
+    from documents.relations import current_relation_for_companion
+
+    discussion_hidden = current_relation_for_companion(document) is not None
+    if discussion_hidden:
+        allowed_tabs.discard('discussion')
     if tab not in allowed_tabs:
         tab = 'status'
 
@@ -315,12 +377,15 @@ def document_detail(request: HttpRequest, document_id: UUID) -> HttpResponse:
     for version in document.versions.select_related(
         'created_by_employee', 'created_by_employee__account'
     ).order_by('-version_number'):
-        href = direct_download_urls.get(str(version.id)) or reverse(
-            'plans:download_version',
-            args=[document.id, version.id],
-        )
+        href = ''
+        if version.storage_key:
+            href = direct_download_urls.get(str(version.id)) or reverse(
+                'plans:download_version',
+                args=[document.id, version.id],
+            )
         version_rows.append({'version': version, 'download_href': href})
 
+    from employees.services import current_employee_for_request
     from plans.companion_views import companion_slots_context
     from documents.relations import current_relation_for_companion
     from accounts.permissions import user_roles
@@ -346,7 +411,8 @@ def document_detail(request: HttpRequest, document_id: UUID) -> HttpResponse:
             'versions': document.versions.order_by('-version_number'),
             'version_rows': version_rows,
             'workflow_history': _workflow_history(document),
-            'discussion_messages': _discussion_messages(current),
+            'discussion_feed': _discussion_feed(document, current_employee_for_request(request)),
+            'discussion_hidden': discussion_hidden,
             'transition_choices': transition_choices,
             'tab': tab,
             'canonicity': canonicity,
@@ -453,7 +519,7 @@ def transition_status(request: HttpRequest, document_id: UUID) -> HttpResponse:
 def _file_response(version: DocumentVersion) -> HttpResponse:
     storage = build_storage_port()
     if not version.storage_key or not storage.exists(version.storage_key):
-        raise Http404('Файл не найден')
+        raise Http404('Файл этой редакции больше не хранится')
     direct = storage.direct_download_url(version.storage_key, version.source_filename)
     if direct:
         response = HttpResponseRedirect(direct)
