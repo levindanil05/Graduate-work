@@ -315,6 +315,8 @@ def document_detail(request: HttpRequest, document_id: UUID) -> HttpResponse:
         'discussion',
         'metadata',
     }
+    if document.document_type != 'plx':
+        allowed_tabs.discard('metadata')
     from documents.document_types import companion_slots_for
 
     if companion_slots_for(document.document_type):

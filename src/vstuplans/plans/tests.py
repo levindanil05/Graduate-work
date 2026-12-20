@@ -58,6 +58,11 @@ class NextStepHintTests(TestCase):
         self.assertNotIn('кафедра', str(hint['text']))
         self.assertIn('не утверждён', str(hint['text']))
 
+    def test_approve_action_label_is_short(self):
+        from documents.workflow_ui import action_label
+
+        self.assertEqual(action_label('approve'), 'Утвердить')
+
     def test_on_review_without_rules_is_waiting(self):
         hint = next_step_hint(VersionStatus.ON_REVIEW, [], document_type='plx')
         self.assertEqual(hint['kind'], 'waiting')
@@ -456,6 +461,12 @@ class HeaderChatAndPrintedFormTests(TestCase):
         page = self.client.get(reverse('plans:document_detail', args=[self.primary.id]) + '?tab=companions')
         self.assertContains(page, 'Загрузить новую редакцию')
         self.assertContains(page, 'Удалить')
+        self.assertContains(page, 'Загружена')
+        companion_page = self.client.get(reverse('plans:document_detail', args=[companion.id]))
+        self.assertEqual(companion_page.status_code, 200)
+        self.assertNotContains(companion_page, 'Реквизиты плана')
+        plan_page = self.client.get(reverse('plans:document_detail', args=[self.primary.id]))
+        self.assertContains(plan_page, 'Реквизиты плана')
         response = self.client.post(
             f"{reverse('plans:upload_companion', args=[self.primary.id])}?slot=printed_form&version_id={self.version.id}",
             {'companion_file': SimpleUploadedFile('form2.pdf', b'%PDF-1.4-second', content_type='application/pdf')},

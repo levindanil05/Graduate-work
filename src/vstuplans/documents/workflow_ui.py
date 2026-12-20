@@ -18,7 +18,7 @@ _ACTION_LABELS: dict[WorkflowAction, str] = {
     WorkflowAction.REQUEST_FIX: _lazy('Request fix'),
     WorkflowAction.RESUBMIT: _lazy('Resubmit for review'),
     WorkflowAction.AGREE: _lazy('Agree (academic office)'),
-    WorkflowAction.APPROVE: _lazy('Approve (printed form received)'),
+    WorkflowAction.APPROVE: _lazy('Approve'),
     WorkflowAction.ARCHIVE: _lazy('Archive'),
     WorkflowAction.MARK_INVALID: _lazy('Mark invalid'),
     WorkflowAction.MOVE_TO_TRASH: _lazy('Move to trash'),

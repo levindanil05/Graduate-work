@@ -84,9 +84,6 @@ msgstr "Повторно отправить на проверку"
 msgid "Agree (academic office)"
 msgstr "Согласовать (учебный отдел)"
 
-msgid "Approve (printed form received)"
-msgstr "Утвердить (получена печатная форма)"
-
 msgid "Archive"
 msgstr "В архив"
 

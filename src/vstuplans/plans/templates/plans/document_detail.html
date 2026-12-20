@@ -43,7 +43,9 @@
     {% if not discussion_hidden %}
     <a href="?tab=discussion" class="{% if tab == 'discussion' %}active{% endif %}">Обсуждение</a>
     {% endif %}
+    {% if document.document_type == 'plx' %}
     <a href="?tab=metadata" class="{% if tab == 'metadata' %}active{% endif %}">Реквизиты плана</a>
+    {% endif %}
     {% if companion_slots %}
     <a href="?tab=companions" class="{% if tab == 'companions' %}active{% endif %}">Связанные документы</a>
     {% endif %}
@@ -303,11 +305,12 @@
     {% if slot_row.relations %}
     <table class="data-table companions-table">
         <colgroup>
-            <col style="width:32%">
+            <col style="width:26%">
             <col style="width:10%">
             <col style="width:12%">
+            <col style="width:14%">
+            <col style="width:14%">
             <col style="width:16%">
-            <col style="width:22%">
             <col style="width:8%">
         </colgroup>
         <thead>
@@ -315,6 +318,7 @@
                 <th>Документ</th>
                 <th>Редакция плана</th>
                 <th>Статус</th>
+                <th>Загружена</th>
                 <th>Кто загрузил</th>
                 <th>Комментарий при загрузке</th>
                 <th></th>
@@ -338,6 +342,11 @@
                 <td>
                     {% if view.companion.current_version %}
                     {{ view.companion.current_version.get_status_display }}
+                    {% else %}—{% endif %}
+                </td>
+                <td>
+                    {% if view.companion.current_version %}
+                    {{ view.companion.current_version.created_at|date:"d.m.Y H:i" }}
                     {% else %}—{% endif %}
                 </td>
                 <td>
