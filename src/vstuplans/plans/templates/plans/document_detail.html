@@ -366,7 +366,8 @@
                     <a class="action-link" href="{% url 'plans:download_current' view.companion.id %}">{% include "ui/action_icon.html" with kind="download" %}Скачать</a>
                     {% endif %}
                     {% if slot_row.can_update %}
-                    <a href="{% url 'plans:delete_companion' document.id view.relation.id %}">Удалить</a>
+                    <br>
+                    <a href="{% url 'plans:delete_companion' document.id view.relation.id %}" style="color: #b62c3a;">Удалить</a>
                     {% endif %}
                 </td>
             </tr>
