@@ -15,6 +15,7 @@
     <p>
         <label for="id_acting_employee_name">Ваше ФИО</label>
         <input type="text" id="id_acting_employee_name" name="acting_employee_name"
+               value="{{ request.POST.acting_employee_name }}"
                placeholder="Феоктистов Владилен Никонорович" autocomplete="name">
     </p>
     {% endif %}
@@ -39,13 +40,14 @@
             <select id="id_acting_employee_id" name="acting_employee_id">
                 <option value="" {% if not current_employee %}selected{% endif %}>— выберите себя —</option>
                 {% for emp in menu_employees %}
-                <option value="{{ emp.id }}" {% if current_employee and emp.id == current_employee.id %}selected{% endif %}>{{ emp.full_name }}</option>
+                <option value="{{ emp.id }}" {% if request.POST.acting_employee_id == emp.id|stringformat:"s" or current_employee and emp.id == current_employee.id %}selected{% endif %}>{{ emp.full_name }}</option>
                 {% endfor %}
             </select>
         </p>
         <p>
             <label for="id_acting_employee_name">Новый сотрудник (ФИО)</label>
             <input type="text" id="id_acting_employee_name" name="acting_employee_name"
+                   value="{{ request.POST.acting_employee_name }}"
                    placeholder="Феоктистов Владилен Никонорович" autocomplete="name">
         </p>
     </details>

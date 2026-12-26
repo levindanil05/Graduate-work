@@ -313,6 +313,41 @@ def resolve_acting_employee(request, response=None) -> Employee | None:
     return current_employee_for_request(request)
 
 
+def posted_acting_identity(request) -> bool:
+    """В POST уже указали сотрудника: имя или выбор из списка."""
+    if not hasattr(request, 'POST'):
+        return False
+    name = clean_full_name(request.POST.get('acting_employee_name', ''))
+    raw_id = (request.POST.get('acting_employee_id') or '').strip()
+    return bool(name or raw_id)
+
+
+def form_asks_identity(request) -> bool:
+    """Форма сама просит представиться, отдельный экран не нужен."""
+    if not hasattr(request, 'POST'):
+        return False
+    return 'acting_employee_name' in request.POST or 'acting_employee_id' in request.POST
+
+
+def acting_employee_for_write(request):
+    """Сотрудник для записывающего действия.
+
+    Суперпользователь может действовать без представления.
+    Иначе без сотрудника возвращает ``None``: вызывающий показывает форму снова.
+    """
+    acting = resolve_acting_employee(request)
+    user = getattr(request, 'user', None)
+    if acting is not None:
+        return acting
+    if user is not None and user.is_authenticated and user.is_superuser:
+        return None
+    from django.contrib import messages
+    from django.utils.translation import gettext as _
+
+    messages.error(request, _('Introduce yourself before this action.'))
+    return None
+
+
 def employee_display(employee: Employee | None, *, account=None) -> str:
     """ФИО сотрудника с подписью подразделения в скобках (компактный вид)."""
     if employee is None:

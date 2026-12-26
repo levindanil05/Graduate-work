@@ -523,5 +523,8 @@ msgstr "Ваш голос за удаление снят."
 msgid "Enter your full name."
 msgstr "Введите своё ФИО."
 
+msgid "Introduce yourself before this action."
+msgstr "Сначала представьтесь."
+
 msgid "This account has only one employee. Switching and removal are unavailable."
 msgstr "У этой учётки один сотрудник. Переключение и удаление недоступны."

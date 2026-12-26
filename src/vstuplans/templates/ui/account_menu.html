@@ -14,7 +14,7 @@
             <span class="account-userstack">
                 <span class="account-user">{{ user.get_full_name|default:user.username }}</span>
                 {% if user_role_label %}<span class="account-role">{{ user_role_label }}</span>{% endif %}
-                <a class="account-who-link" href="{% url 'employees:who' %}?next={{ request.path|urlencode }}">Кто вы? — представьтесь</a>
+                <a class="account-who-link" href="{% url 'employees:who' %}?next={{ request.get_full_path|urlencode }}">Кто вы? — представьтесь</a>
             </span>
             {% endif %}
         </summary>
@@ -31,7 +31,7 @@
                             {% csrf_token %}
                             <input type="hidden" name="action" value="select">
                             <input type="hidden" name="employee_id" value="{{ emp.id }}">
-                            <input type="hidden" name="next" value="{{ request.path }}">
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
                             <button type="submit" class="link-button{% if current_employee and emp.id == current_employee.id %} is-current-employee{% endif %}" title="{{ emp.full_name }}">
                                 {{ emp.full_name }}{% if current_employee and emp.id == current_employee.id %} — это вы{% endif %}
                             </button>
@@ -41,7 +41,7 @@
                         {% endfor %}
                     </div>
                     <div class="account-flyout-footer">
-                        <a href="{% url 'employees:who' %}?next={{ request.path|urlencode }}">Меня ещё нет в списке…</a>
+                        <a href="{% url 'employees:who' %}?next={{ request.get_full_path|urlencode }}">Меня ещё нет в списке…</a>
                         <a href="{% url 'employees:list' %}">Все сотрудники</a>
                     </div>
                 </div>

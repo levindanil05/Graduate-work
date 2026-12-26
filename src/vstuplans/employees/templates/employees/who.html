@@ -15,7 +15,7 @@
     <input type="hidden" name="next" value="{{ next_url }}">
     <p>
         <label for="id_who_full_name">Ваше ФИО</label>
-        <input type="text" id="id_who_full_name" name="full_name" placeholder="{{ placeholder }}" autocomplete="name" required>
+        <input type="text" id="id_who_full_name" name="full_name" value="{{ entered_name }}" placeholder="{{ placeholder }}" autocomplete="name" required>
     </p>
     <div class="form-actions">
         <button type="submit" class="btn btn-primary">Представиться</button>
@@ -59,7 +59,7 @@
     <input type="hidden" name="next" value="{{ next_url }}">
     <p>
         <label for="id_who_full_name">Ваше ФИО</label>
-        <input type="text" id="id_who_full_name" name="full_name" placeholder="{{ placeholder }}" autocomplete="name" required>
+        <input type="text" id="id_who_full_name" name="full_name" value="{{ entered_name }}" placeholder="{{ placeholder }}" autocomplete="name" required>
     </p>
     <div class="form-actions">
         <button type="submit" class="btn btn-primary">Представиться</button>

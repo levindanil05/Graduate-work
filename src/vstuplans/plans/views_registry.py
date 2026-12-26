@@ -127,6 +127,11 @@ def hard_delete_document(request: HttpRequest, document_id) -> HttpResponse:
             },
         )
 
+    from employees.services import acting_employee_for_write
+
+    if acting_employee_for_write(request) is None and not request.user.is_superuser:
+        return redirect(request.path)
+
     delete_dependents = request.POST.get('delete_dependents') == '1'
     service = build_document_service()
     try:
@@ -148,6 +153,12 @@ def bulk_registry_action(request: HttpRequest) -> HttpResponse:
     version_ids = request.POST.getlist('version_ids')
     redirect_trash = action in {'restore', 'hard_delete'}
     redirect_to = 'plans:trash_list' if redirect_trash else 'plans:plan_list'
+
+    from employees.services import acting_employee_for_write
+
+    acting = acting_employee_for_write(request)
+    if acting is None and not request.user.is_superuser:
+        return redirect(redirect_to)
 
     if not version_ids:
         messages.warning(request, 'Не выбрано ни одной редакции.')
@@ -230,9 +241,6 @@ def bulk_registry_action(request: HttpRequest) -> HttpResponse:
             errors += 1
             continue
         try:
-            from employees.services import current_employee_for_request
-
-            acting = current_employee_for_request(request)
             service.transition_version_status(
                 version_id=version.pk,
                 actor_user_id=user_id,

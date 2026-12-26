@@ -86,9 +86,12 @@ def upload_companion_version(request: HttpRequest, document_id: UUID) -> HttpRes
                 tmp.write(chunk)
             tmp_path = Path(tmp.name)
 
-        from employees.services import resolve_acting_employee
+        from employees.services import acting_employee_for_write
 
-        acting = resolve_acting_employee(request)
+        acting = acting_employee_for_write(request)
+        if acting is None and not request.user.is_superuser:
+            tmp_path.unlink(missing_ok=True)
+            return redirect(request.path)
         service = build_document_service()
         try:
             service.upload_new_version(
@@ -192,9 +195,15 @@ def upload_companion(request: HttpRequest, document_id: UUID) -> HttpResponse:
                 tmp.write(chunk)
             tmp_path = Path(tmp.name)
 
-        from employees.services import resolve_acting_employee
+        from employees.services import acting_employee_for_write
 
-        acting = resolve_acting_employee(request)
+        acting = acting_employee_for_write(request)
+        if acting is None and not request.user.is_superuser:
+            tmp_path.unlink(missing_ok=True)
+            return redirect(
+                f"{request.path}?slot={slot.code}"
+                + (f"&version_id={target_version.id}" if target_version else '')
+            )
         service = build_document_service()
         try:
             if occupied is not None:
@@ -310,6 +319,10 @@ def rebind_companion_view(request: HttpRequest, document_id: UUID) -> HttpRespon
     editions = primary.versions.exclude(status='trashed').order_by('-version_number')
 
     if request.method == 'POST':
+        from employees.services import acting_employee_for_write
+
+        if acting_employee_for_write(request) is None and not request.user.is_superuser:
+            return redirect(f"{request.path}?slot={slot_code}")
         relation_id = request.POST.get('relation_id', '').strip()
         version_id = request.POST.get('version_id', '').strip()
         relation = get_object_or_404(DocumentRelation, pk=relation_id, target_document=primary)
@@ -355,6 +368,10 @@ def document_type_list(request: HttpRequest, type_code: str) -> HttpResponse:
     if request.method == 'POST' and can_hard:
         action = request.POST.get('action', '')
         ids = request.POST.getlist('document_ids')
+        from employees.services import acting_employee_for_write
+
+        if acting_employee_for_write(request) is None and not request.user.is_superuser:
+            return redirect(request.get_full_path())
         if action == 'hard_delete' and ids:
             service = build_document_service()
             deleted = 0
@@ -373,9 +390,7 @@ def document_type_list(request: HttpRequest, type_code: str) -> HttpResponse:
                         if current and current.status != 'trashed':
                             from documents.entities import VersionStatus as DomStatus
 
-                            from employees.services import current_employee_for_request
-
-                            acting = current_employee_for_request(request)
+                            acting = acting_employee_for_write(request)
                             service.transition_version_status(
                                 version_id=current.id,
                                 actor_user_id=request.user.pk,
@@ -452,10 +467,12 @@ def delete_companion(request: HttpRequest, document_id: UUID, relation_id: UUID)
         messages.success(request, 'Документ отвязан.')
         return redirect(_primary_companions_url(primary.id))
 
-    from employees.services import resolve_acting_employee
+    from employees.services import acting_employee_for_write
     from documents.entities import VersionStatus
 
-    acting = resolve_acting_employee(request)
+    acting = acting_employee_for_write(request)
+    if acting is None and not request.user.is_superuser:
+        return redirect(request.path)
     service = build_document_service()
     try:
         service.transition_version_status(

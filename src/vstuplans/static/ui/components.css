@@ -461,6 +461,12 @@ a.stat-tile--link:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.companions-table td:last-child,
+.companions-table th:last-child {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
 .who-confirm {
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
@@ -633,6 +639,19 @@ a.stat-tile--link:focus-visible {
   gap: 0.75rem;
   flex-wrap: wrap;
   margin: 1rem 0;
+}
+
+.action-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+
+.action-icon {
+  width: 1em;
+  height: 1em;
+  flex: none;
 }
 
 .btn-muted {

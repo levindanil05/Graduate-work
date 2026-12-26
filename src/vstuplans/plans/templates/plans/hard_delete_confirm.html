@@ -24,6 +24,7 @@
 
     <form method="post">
         {% csrf_token %}
+        {% include "ui/who_confirm.html" with action_text="Удаление будет записано от имени:" %}
         {% if dependents %}
         <p>
             <label>

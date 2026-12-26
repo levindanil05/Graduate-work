@@ -72,12 +72,12 @@
 
 <div class="toolbar">
     {% if current_version %}
-    <a class="btn" href="{{ current_download_href }}">Скачать актуальную</a>
+    <a class="btn action-link" href="{{ current_download_href }}">{% include "ui/action_icon.html" with kind="download" %}Скачать актуальную</a>
     {% if can_upload %}
       {% if document.document_type == 'plx' %}
-      <a class="btn" href="{% url 'plans:upload_plx' %}?document_id={{ document.id }}">Загрузить новую редакцию</a>
+      <a class="btn action-link" href="{% url 'plans:upload_plx' %}?document_id={{ document.id }}">{% include "ui/action_icon.html" with kind="upload" %}Загрузить новую редакцию</a>
       {% else %}
-      <a class="btn" href="{% url 'plans:upload_companion_version' document.id %}">Загрузить новую редакцию</a>
+      <a class="btn action-link" href="{% url 'plans:upload_companion_version' document.id %}">{% include "ui/action_icon.html" with kind="upload" %}Загрузить новую редакцию</a>
       {% endif %}
     {% endif %}
     {% if transition_choices %}
@@ -112,7 +112,8 @@
     <form method="post">
         {% csrf_token %}
         <input type="hidden" name="action" value="explanation">
-        <textarea name="explanation" rows="3" style="width:100%">{{ document.explanation|default:current_version.change_comment }}</textarea>
+        {% include "ui/who_confirm.html" with action_text="Пояснение будет сохранено от имени:" %}
+        <textarea name="explanation" rows="3" style="width:100%">{{ posted_explanation|default:document.explanation|default:current_version.change_comment }}</textarea>
         <button type="submit" class="btn">Сохранить пояснение</button>
     </form>
     {% else %}
@@ -152,7 +153,7 @@
                 <br><small class="hint-text">{{ version.change_comment }}</small>
                 {% endif %}
             </td>
-            <td>{% if row.download_href %}<a href="{{ row.download_href }}">Скачать</a>{% else %}Файл не хранится{% endif %}</td>
+            <td>{% if row.download_href %}<a class="action-link" href="{{ row.download_href }}">{% include "ui/action_icon.html" with kind="download" %}Скачать</a>{% else %}Файл не хранится{% endif %}</td>
         </tr>
         {% endwith %}
         {% empty %}
@@ -232,7 +233,7 @@
         {% csrf_token %}
         <input type="hidden" name="action" value="discussion">
         {% include "ui/who_confirm.html" with action_text="Комментарий будет отправлен от имени:" %}
-        <textarea name="message" id="discussion-message" rows="3" style="width:100%" required placeholder="Сообщение обсуждения"></textarea>
+        <textarea name="message" id="discussion-message" rows="3" style="width:100%" required placeholder="Сообщение обсуждения">{{ posted_discussion }}</textarea>
         <div class="discussion-send-row">
             <button type="submit" class="btn">Отправить</button>
             <p class="hint-text discussion-send-hint">Отправить: Ctrl+Enter</p>
@@ -315,8 +316,8 @@
             <col style="width:12%">
             <col style="width:14%">
             <col style="width:14%">
-            <col style="width:16%">
-            <col style="width:8%">
+            <col style="width:12%">
+            <col style="width:12%">
         </colgroup>
         <thead>
             <tr>
@@ -362,7 +363,7 @@
                 <td>{{ view.companion.current_version.change_comment|default:"—" }}</td>
                 <td>
                     {% if slot_row.can_view and view.companion.current_version %}
-                    <a href="{% url 'plans:download_current' view.companion.id %}">Скачать</a>
+                    <a class="action-link" href="{% url 'plans:download_current' view.companion.id %}">{% include "ui/action_icon.html" with kind="download" %}Скачать</a>
                     {% endif %}
                     {% if slot_row.can_update %}
                     <a href="{% url 'plans:delete_companion' document.id view.relation.id %}">Удалить</a>
@@ -417,6 +418,7 @@
     <form method="post" action="{% url 'plans:reextract_metadata' document.id %}" style="margin-bottom:0.75rem">
         {% csrf_token %}
         <input type="hidden" name="version_id" value="{{ current_version.id }}">
+        {% include "ui/who_confirm.html" with action_text="Пересчёт будет записан от имени:" %}
         <button type="submit" class="btn btn-muted">Пересчитать реквизиты</button>
     </form>
     {% endif %}

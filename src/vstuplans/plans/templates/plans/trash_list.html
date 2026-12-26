@@ -18,6 +18,7 @@
 
 <form id="trash-bulk-form" method="post" action="{% url 'plans:bulk_registry' %}">
     {% csrf_token %}
+    {% include "ui/who_confirm.html" with action_text="Действие будет записано от имени:" %}
     <div class="toolbar-row">
         <button type="submit" name="action" value="restore" class="btn btn-primary">Восстановить выбранные</button>
         {% if can_hard_delete %}
@@ -75,6 +76,7 @@
                     {% if can_hard_delete %}
                     <form method="post" action="{% url 'plans:hard_delete_document' v.document_id %}" class="inline-form" onsubmit="return confirm('Удалить документ и файлы безвозвратно?');">
                         {% csrf_token %}
+                        {% include "ui/who_confirm.html" with action_text="Удаление будет записано от имени:" %}
                         <button type="submit" class="btn btn-danger btn-sm">Удалить физически</button>
                     </form>
                     {% endif %}

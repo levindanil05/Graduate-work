@@ -31,6 +31,9 @@ def _safe_next(request: HttpRequest) -> str:
         or ''
     ).strip()
     if raw.startswith('/') and not raw.startswith('//'):
+        path = raw.split('?', 1)[0]
+        if path == '/employees' or path.startswith('/employees/'):
+            return '/'
         return raw
     return '/'
 
@@ -92,6 +95,7 @@ def who_view(request: HttpRequest) -> HttpResponse:
                 'all_employees': [],
                 'current_employee': None,
                 'placeholder': FULL_NAME_PLACEHOLDER,
+                'entered_name': request.POST.get('full_name', '') if request.method == 'POST' else '',
             },
         )
     if request.method == 'POST':
@@ -123,6 +127,7 @@ def who_view(request: HttpRequest) -> HttpResponse:
             'all_employees': active_employees(request.user),
             'current_employee': current_employee_for_request(request),
             'placeholder': FULL_NAME_PLACEHOLDER,
+            'entered_name': request.POST.get('full_name', '') if request.method == 'POST' else '',
         },
     )
 
@@ -173,7 +178,9 @@ def employee_list_view(request: HttpRequest) -> HttpResponse:
 
         if action == 'vote_remove':
             if current is None:
-                return redirect(f"{_who_url()}?next={request.path}")
+                from urllib.parse import quote
+
+                return redirect(f"{_who_url()}?next={quote(request.path, safe='/')}")
             try:
                 state, count = toggle_removal_vote(employee, current)
             except ValueError as exc:

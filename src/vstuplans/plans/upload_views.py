@@ -149,9 +149,11 @@ def upload_plx(request):
         preset_document = get_object_or_404(Document, pk=preset_document_id)
 
     if request.method == 'POST':
-        from employees.services import resolve_acting_employee
+        from employees.services import acting_employee_for_write
 
-        acting_employee = resolve_acting_employee(request)
+        acting_employee = acting_employee_for_write(request)
+        if acting_employee is None and not request.user.is_superuser:
+            return redirect(request.get_full_path())
         acting_employee_id = acting_employee.pk if acting_employee else None
         confirm_id = request.POST.get('confirm_document_id', '').strip()
         force_new = request.POST.get('force_new') == 'on'

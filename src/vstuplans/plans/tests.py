@@ -19,7 +19,7 @@ from documents.models import Document, DocumentRelation, DocumentVersion, Discus
 from documents.relations import bind_companion
 from documents.services import UploadRequest
 from documents.workflow_rules import TransitionRule
-from employees.models import DepartmentAccountProfile
+from employees.models import DepartmentAccountProfile, Employee
 from employees.services import get_or_create_employee
 from helpcenter.views import process_diagram_context
 from plans.next_step import next_step_hint
@@ -128,6 +128,115 @@ class EmployeeAttributionViewTests(TestCase):
         )
         self.assertEqual(response.status_code, 302)
         self.assertIn(reverse('employees:who'), response.url)
+        self.assertIn('next=', response.url)
+        self.assertNotIn('?tab=', response.url.split('next=', 1)[-1])
+
+    def test_discussion_without_prior_who_saves_name_and_message(self):
+        self.client.force_login(self.user)
+        response = self.client.post(
+            f"{reverse('plans:document_detail', args=[self.document.id])}?tab=discussion",
+            {
+                'action': 'discussion',
+                'message': 'Сообщение до представления',
+                'acting_employee_name': 'Новый Автор Авторович',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn(reverse('employees:who'), response.url)
+        message = DiscussionMessage.objects.get()
+        self.assertEqual(message.message, 'Сообщение до представления')
+        self.assertEqual(message.author_employee.full_name, 'Новый Автор Авторович')
+        self.assertEqual(self.client.session.get('employee_id'), message.author_employee_id)
+
+    def test_discussion_without_name_keeps_message(self):
+        self.client.force_login(self.user)
+        response = self.client.post(
+            f"{reverse('plans:document_detail', args=[self.document.id])}?tab=discussion",
+            {
+                'action': 'discussion',
+                'message': 'Текст не должен пропасть',
+                'acting_employee_name': '',
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Сначала представьтесь')
+        self.assertContains(response, 'Текст не должен пропасть')
+        self.assertFalse(DiscussionMessage.objects.exists())
+
+    def test_transition_with_name_without_prior_who(self):
+        self.user.groups.add(Group.objects.get(name=Role.REVIEWER.value))
+        self.client.force_login(self.user)
+        response = self.client.post(
+            reverse('plans:transition_status', args=[self.document.id]),
+            {
+                'target_status': 'on_review',
+                'action_comment': 'Прошу проверить',
+                'acting_employee_name': 'Проверяющий Автор Авторович',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.version.refresh_from_db()
+        self.assertEqual(self.version.status, 'on_review')
+
+    def test_who_returns_to_discussion_tab(self):
+        self.client.force_login(self.user)
+        next_url = f"{reverse('plans:document_detail', args=[self.document.id])}?tab=discussion"
+        response = self.client.post(
+            reverse('employees:who'),
+            {'full_name': 'Вернувшийся Автор Авторович', 'next': next_url},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, next_url)
+        self.assertEqual(self.client.session.get('employee_id'), Employee.objects.get(full_name='Вернувшийся Автор Авторович').pk)
+
+    def test_document_post_without_identity_fields_encodes_next(self):
+        from urllib.parse import unquote
+
+        self.client.force_login(self.user)
+        response = self.client.post(
+            f"{reverse('plans:document_detail', args=[self.document.id])}?tab=discussion",
+            {'action': 'discussion', 'message': 'Без полей представления'},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse('employees:who'), response.url)
+        next_value = unquote(response.url.split('next=', 1)[-1])
+        self.assertIn('tab=discussion', next_value)
+
+    def test_transition_without_name_keeps_comment(self):
+        self.user.groups.add(Group.objects.get(name=Role.REVIEWER.value))
+        self.client.force_login(self.user)
+        response = self.client.post(
+            reverse('plans:transition_status', args=[self.document.id]),
+            {
+                'target_status': 'on_review',
+                'action_comment': 'Комментарий не должен пропасть',
+                'acting_employee_name': '',
+                'acting_employee_id': '',
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Сначала представьтесь')
+        self.assertContains(response, 'Комментарий не должен пропасть')
+        self.version.refresh_from_db()
+        self.assertEqual(self.version.status, VersionStatus.NEW.value)
+
+    def test_who_error_keeps_entered_name(self):
+        self.client.force_login(self.user)
+        response = self.client.post(
+            reverse('employees:who'),
+            {'full_name': '   ', 'next': '/'},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'value="   "')
+
+    def test_who_next_pointing_at_who_page_does_not_loop(self):
+        self.client.force_login(self.user)
+        response = self.client.post(
+            reverse('employees:who'),
+            {'full_name': 'Без Петли Петрович', 'next': reverse('employees:who')},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, '/')
 
     def test_resubmit_without_comment_checkbox_is_rejected(self):
         self.version.status = 'needs_fix'
@@ -294,6 +403,47 @@ class UploadAttributionTests(TestCase):
             self.assertEqual(transition.actor_employee_id, self.employee.pk)
         finally:
             tmp.unlink(missing_ok=True)
+
+    def test_upload_without_prior_who_saves_name(self):
+        if not self._sample.exists():
+            self.skipTest('sample PLX not found')
+        self.client.force_login(self.user)
+        with self._sample.open('rb') as sample:
+            response = self.client.post(
+                reverse('plans:upload_plx'),
+                {
+                    'plx_file': sample,
+                    'acting_employee_name': 'Загрузчик Без Представления',
+                },
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn(reverse('employees:who'), response.url)
+        version = DocumentVersion.objects.order_by('-created_at').first()
+        self.assertIsNotNone(version)
+        self.assertEqual(version.created_by_employee.full_name, 'Загрузчик Без Представления')
+        self.assertEqual(
+            self.client.session.get('employee_id'),
+            version.created_by_employee_id,
+        )
+
+    def test_upload_without_name_asks_to_introduce(self):
+        if not self._sample.exists():
+            self.skipTest('sample PLX not found')
+        self.client.force_login(self.user)
+        with self._sample.open('rb') as sample:
+            response = self.client.post(
+                reverse('plans:upload_plx'),
+                {
+                    'plx_file': sample,
+                    'acting_employee_name': '',
+                    'acting_employee_id': '',
+                },
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn(reverse('employees:who'), response.url)
+        followed = self.client.get(response.url)
+        self.assertContains(followed, 'Сначала представьтесь')
+        self.assertFalse(Document.objects.exists())
 
 
 class CompanionRedirectTests(TestCase):

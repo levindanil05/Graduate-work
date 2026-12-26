@@ -8,11 +8,17 @@
 """
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
 from django.urls import reverse
 
-from .services import current_employee_for_request
+from .services import (
+    current_employee_for_request,
+    form_asks_identity,
+    posted_acting_identity,
+)
 
 _EXEMPT_PATH_PREFIXES = (
     '/accounts/',
@@ -67,8 +73,12 @@ class EmployeeMiddleware:
             and request.employee is None
             and _is_write_path(request.path)
         ):
-            who_url = reverse('employees:who')
-            return redirect(f'{who_url}?next={request.get_full_path()}')
+            if posted_acting_identity(request) or form_asks_identity(request):
+                pass
+            else:
+                who_url = reverse('employees:who')
+                next_url = quote(request.get_full_path(), safe='/')
+                return redirect(f'{who_url}?next={next_url}')
 
         response = self.get_response(request)
 

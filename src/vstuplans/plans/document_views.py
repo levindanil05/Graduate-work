@@ -231,11 +231,24 @@ def document_detail(request: HttpRequest, document_id: UUID) -> HttpResponse:
     )
     naming_from_post = False
 
+    posted_discussion = ''
+    posted_explanation = None
     if request.method == 'POST' and can_edit:
         action = request.POST.get('action')
         service = build_document_service()
+        from employees.services import acting_employee_for_write
 
-        if action == 'explanation':
+        acting_for_write = acting_employee_for_write(request)
+        identity_ok = acting_for_write is not None or request.user.is_superuser
+        if not identity_ok:
+            posted_discussion = request.POST.get('message', '')
+            if 'explanation' in request.POST:
+                posted_explanation = request.POST.get('explanation', '')
+            if action == 'canonical_rename':
+                naming_values = parse_naming_post(request.POST)
+                naming_from_post = True
+                open_name_editor = True
+        elif action == 'explanation':
             try:
                 service.set_document_explanation(
                     document.id,
@@ -247,7 +260,7 @@ def document_detail(request: HttpRequest, document_id: UUID) -> HttpResponse:
                 messages.error(request, str(exc))
             return redirect(f'{request.path}?tab=status')
 
-        if action == 'canonical_rename' and current and can_upload:
+        elif action == 'canonical_rename' and current and can_upload:
             naming_values = parse_naming_post(request.POST)
             naming_from_post = True
             try:
@@ -266,14 +279,13 @@ def document_detail(request: HttpRequest, document_id: UUID) -> HttpResponse:
                 messages.error(request, str(exc))
                 open_name_editor = True
 
-        if action == 'discussion' and current:
+        elif action == 'discussion' and current:
             from documents.relations import current_relation_for_companion
-            from employees.services import resolve_acting_employee
 
             if current_relation_for_companion(document) is not None:
                 return redirect(f'{request.path}?tab=status')
 
-            acting = resolve_acting_employee(request)
+            acting = acting_for_write
             try:
                 service.add_discussion_message(
                     version_id=current.id,
@@ -415,6 +427,8 @@ def document_detail(request: HttpRequest, document_id: UUID) -> HttpResponse:
             'workflow_history': _workflow_history(document),
             'discussion_feed': _discussion_feed(document, current_employee_for_request(request)),
             'discussion_hidden': discussion_hidden,
+            'posted_discussion': posted_discussion,
+            'posted_explanation': posted_explanation,
             'transition_choices': transition_choices,
             'tab': tab,
             'canonicity': canonicity,
@@ -475,36 +489,39 @@ def transition_status(request: HttpRequest, document_id: UUID) -> HttpResponse:
         for rule in allowed
     ]
     next_url = request.GET.get('next') or request.POST.get('next') or ''
+    posted_comment = ''
 
     if request.method == 'POST':
         target = request.POST.get('target_status', '').strip()
         comment = request.POST.get('action_comment', '')
         allow_without = request.POST.get('allow_without_comment') == 'on'
+        from employees.services import acting_employee_for_write
 
-        try:
-            from employees.services import resolve_acting_employee
-
-            acting = resolve_acting_employee(request)
-            service = build_document_service()
-            service.transition_version_status(
-                version_id=current.id,
-                actor_user_id=request.user.id,
-                target_status=VersionStatus(target),
-                action_comment=comment,
-                allow_without_comment=allow_without,
-                actor_employee_id=acting.pk if acting else None,
-            )
-            messages.success(
-                request,
-                f'Статус изменён: '
-                f'{target_status_label(current.status, document_type=doc_type)} → '
-                f'{target_status_label(target, document_type=doc_type)}',
-            )
-            if next_url.startswith('/'):
-                return redirect(next_url)
-            return redirect('plans:document_detail', document_id=document.id)
-        except (DomainValidationError, ValueError) as exc:
-            messages.error(request, str(exc))
+        acting = acting_employee_for_write(request)
+        if acting is None and not request.user.is_superuser:
+            posted_comment = comment
+        else:
+            try:
+                service = build_document_service()
+                service.transition_version_status(
+                    version_id=current.id,
+                    actor_user_id=request.user.id,
+                    target_status=VersionStatus(target),
+                    action_comment=comment,
+                    allow_without_comment=allow_without,
+                    actor_employee_id=acting.pk if acting else None,
+                )
+                messages.success(
+                    request,
+                    f'Статус изменён: '
+                    f'{target_status_label(current.status, document_type=doc_type)} → '
+                    f'{target_status_label(target, document_type=doc_type)}',
+                )
+                if next_url.startswith('/'):
+                    return redirect(next_url)
+                return redirect('plans:document_detail', document_id=document.id)
+            except (DomainValidationError, ValueError) as exc:
+                messages.error(request, str(exc))
 
     return render(
         request,
@@ -514,7 +531,8 @@ def transition_status(request: HttpRequest, document_id: UUID) -> HttpResponse:
             'current_version': current,
             'transition_choices': transition_choices,
             'next_url': next_url,
-            'preselected_target': request.GET.get('target', ''),
+            'preselected_target': request.POST.get('target_status') or request.GET.get('target', ''),
+            'posted_comment': posted_comment,
         },
     )
 
@@ -566,6 +584,11 @@ def reextract_metadata(request: HttpRequest, document_id: UUID) -> HttpResponse:
 
     if not version.storage_key:
         messages.error(request, 'У редакции нет файла в хранилище')
+        return redirect(f"{reverse('plans:document_detail', args=[document.id])}?tab=metadata")
+
+    from employees.services import acting_employee_for_write
+
+    if acting_employee_for_write(request) is None and not request.user.is_superuser:
         return redirect(f"{reverse('plans:document_detail', args=[document.id])}?tab=metadata")
 
     try:

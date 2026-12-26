@@ -18,6 +18,7 @@
     <form method="post">
         {% csrf_token %}
         <input type="hidden" name="slot" value="{{ slot.code }}">
+        {% include "ui/who_confirm.html" with action_text="Перепривязка будет записана от имени:" %}
         <p>
             <label for="relation_id">Документ</label><br>
             <select name="relation_id" id="relation_id" required>

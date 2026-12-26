@@ -15,6 +15,7 @@
 <form method="post" class="form-stack">
     {% csrf_token %}
     {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    {% include "ui/who_confirm.html" with action_text="Статус будет изменён от имени:" %}
 
     <p>Выберите новый статус:</p>
     {% for rule, action_label, target_label in transition_choices %}
@@ -28,7 +29,7 @@
 
     <p>
         <label for="action_comment">Комментарий к действию</label>
-        <textarea id="action_comment" name="action_comment" rows="3"></textarea>
+        <textarea id="action_comment" name="action_comment" rows="3">{{ posted_comment }}</textarea>
     </p>
 
     <p>
