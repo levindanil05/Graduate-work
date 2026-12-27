@@ -35,7 +35,7 @@
         <form method="post" id="canonical-rename-form" class="form-stack">
             {% csrf_token %}
             <input type="hidden" name="action" value="canonical_rename">
-            {% include "ui/who_confirm.html" with action_text="Имя будет изменено от имени:" %}
+            {% include "ui/who_confirm.html" with action_text="Имя файла будет изменено от имени:" %}
             <div class="canon-fields">
                 {% for field in naming_form_fields %}
                 <p>
